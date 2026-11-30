@@ -17,12 +17,14 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+# Small models learn more per parameter when they're deep and narrow (more
+# layers, smaller width), so small and medium are shaped that way.
 # Approximate size with an 8k-32k vocabulary. Rough guide to what each needs:
 PRESETS = {
     #           width  layers heads context  vocab     ~params   good for
     "tiny":   dict(dim=256,  layers=4,  heads=4,  context=256,  vocab=8000),   # ~5M     any laptop, minutes
-    "small":  dict(dim=512,  layers=8,  heads=8,  context=512,  vocab=16000),  # ~33M    laptop CPU: hours, GPU: minutes
-    "medium": dict(dim=768,  layers=12, heads=12, context=1024, vocab=32000),  # ~110M   gaming GPU, a few hours
+    "small":  dict(dim=384,  layers=16, heads=6,  context=512,  vocab=16000),  # ~34M    Mac M-chip or GPU: hours
+    "medium": dict(dim=640,  layers=20, heads=10, context=1024, vocab=32000),  # ~119M   gaming GPU, overnight
     "large":  dict(dim=1024, layers=24, heads=16, context=1024, vocab=32000),  # ~335M   strong GPU (12GB+), a day+
     "xl":     dict(dim=2048, layers=24, heads=16, context=2048, vocab=32000),  # ~1.3B   24GB GPU, days to weeks
 }

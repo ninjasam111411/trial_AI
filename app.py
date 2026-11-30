@@ -412,15 +412,18 @@ def run_training(fresh, preset):
 
 
 # ---- Make Neural smarter: a much bigger model, trained on real text ---------
+# Each plan trains on far more text than parameters (10-20 tokens per
+# parameter), which is how small models get the most out of their size.
 BIG_PLANS = {
-    "small": dict(name="Smarter", preset="small", stories_mb=200, wiki_mb=200,
-                  pretrain_steps=12000, chat_steps=3000, batch=16, accum=1),
-    "medium": dict(name="Much smarter", preset="medium", stories_mb=600, wiki_mb=600,
-                   pretrain_steps=30000, chat_steps=4000, batch=8, accum=2),
-    "large": dict(name="Biggest", preset="large", stories_mb=2000, wiki_mb=1500,
-                  pretrain_steps=60000, chat_steps=6000, batch=8, accum=4),
+    "small": dict(name="Smarter", preset="small", stories_mb=300, edu_mb=1000,
+                  pretrain_steps=22000, chat_steps=3000, batch=32, accum=1),      # ~360M tokens
+    "medium": dict(name="Much smarter", preset="medium", stories_mb=800, edu_mb=2500,
+                   pretrain_steps=25000, chat_steps=4000, batch=16, accum=2),     # ~820M tokens
+    "large": dict(name="Biggest", preset="large", stories_mb=1000, edu_mb=6000,
+                  pretrain_steps=50000, chat_steps=6000, batch=8, accum=4),       # ~1.6B tokens
 }
 NEXT_PRETRAIN = SAVE_DIR / "next_pretrain.pt"
+ENCYCLOPEDIA_DB = SAVE_DIR / "encyclopedia.db"
 NEXT_MODEL = SAVE_DIR / "next_model.pt"
 
 
@@ -431,9 +434,11 @@ def pretrain_mb():
 def run_big(plan_id):
     plan, py = BIG_PLANS[plan_id], sys.executable
     steps = []
-    if pretrain_mb() < 0.8 * (plan["stories_mb"] + plan["wiki_mb"]):
-        steps.append(("Downloading training text", [py, "-u", "download_data.py",
-                      "--stories-mb", str(plan["stories_mb"]), "--wiki-mb", str(plan["wiki_mb"])]))
+    if pretrain_mb() < 0.8 * (plan["stories_mb"] + plan["edu_mb"] + 150):
+        steps.append(("Downloading training text", [py, "-u", "download_data.py", "--wiki-all",
+                      "--stories-mb", str(plan["stories_mb"]), "--edu-mb", str(plan["edu_mb"])]))
+    if not ENCYCLOPEDIA_DB.exists():
+        steps.append(("Building the offline encyclopedia", [py, "-u", "encyclopedia.py", "build"]))
     steps += [
         ("Learning English (the long part)", [py, "-u", "train.py", "--stage", "pretrain",
          "--preset", plan["preset"], "--steps", str(plan["pretrain_steps"]),
@@ -454,6 +459,25 @@ def run_big(plan_id):
             os.replace(NEXT_PRETRAIN, SAVE_DIR / "pretrained_base.pt")
 
     run_steps(steps, finish=swap_in)
+
+
+def run_encyclopedia():
+    py = sys.executable
+    run_steps([("Downloading Simple English Wikipedia", [py, "-u", "download_data.py", "--only", "wiki",
+                                                         "--wiki-all"]),
+               ("Building the offline encyclopedia", [py, "-u", "encyclopedia.py", "build"])])
+
+
+@app.post("/api/encyclopedia")
+def get_encyclopedia():
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    if training["running"]:
+        return jsonify({"error": "Wait for the current training or download to finish."}), 409
+    training.update(running=True, stage="Starting", progress=0, log=[], error=None, stopping=False,
+                    big=None)
+    threading.Thread(target=run_encyclopedia, daemon=True).start()
+    return jsonify({"ok": True})
 
 
 def device_name():
