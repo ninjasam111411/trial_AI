@@ -41,7 +41,10 @@ downloaded model. It comes with a chat app that runs in your browser and
 ## Start it
 
 **Windows:** double-click `start.bat`
-**Mac / Linux:** run `./start.sh`
+**Mac:** double-click `start.command` (the first time, macOS may block it:
+right-click it, choose **Open**, then **Open** again). You need Python 3 from
+python.org. On Apple Silicon Macs, training uses the Mac's GPU automatically.
+**Linux:** run `./start.sh`
 
 The first run installs everything (a few minutes) and opens Neural at
 http://127.0.0.1:5000. If there's no model yet, it starts training a tiny one
