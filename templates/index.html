@@ -4,7 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Neural</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%237c5cff'/><circle cx='11' cy='13' r='2.5' fill='white'/><circle cx='21' cy='13' r='2.5' fill='white'/><circle cx='16' cy='21' r='2.5' fill='white'/></svg>">
+  <meta name="theme-color" content="#0b0c10">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-180.png') }}">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -13,11 +16,14 @@
       <div class="brand"><span class="logo"></span>Neural</div>
       <button id="close-side" class="icon-btn only-mobile" aria-label="Close menu">✕</button>
     </div>
-    <button id="new-chat" class="new-chat">＋ New chat</button>
-    <div class="side-label">Chats</div>
+    <button id="new-chat" class="new-chat"><span>＋ New chat</span><kbd id="kbd-new"></kbd></button>
+    <div class="search-wrap">
+      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+    </div>
     <nav id="chat-list"></nav>
     <div class="side-bottom">
       <button id="open-agents" class="side-btn">🫧 Agents</button>
+      <button id="open-tools" class="side-btn">🔌 Tools (MCP)</button>
       <button id="open-brain" class="side-btn">🧠 Brain &amp; training</button>
       <a id="export" class="side-btn" href="/api/export" download>⬇️ Download my chats</a>
       <button id="theme" class="side-btn">☀️ Light mode</button>
@@ -29,6 +35,10 @@
     <header class="topbar">
       <button id="open-side" class="icon-btn only-mobile" aria-label="Open menu">☰</button>
       <div id="title">New chat</div>
+      <div class="top-actions">
+        <button id="rename-chat" class="icon-btn" title="Rename chat" hidden>✎</button>
+        <button id="export-chat" class="icon-btn" title="Download this chat as a text file" hidden>⬇</button>
+      </div>
       <div id="model-status" class="status"></div>
     </header>
 
@@ -45,14 +55,14 @@
 
     <section id="messages">
       <div id="empty" class="empty">
-        <canvas id="hero-orb" class="hero-orb" aria-label="Neural"></canvas>
+        <img class="hero-logo" src="{{ url_for('static', filename='icons/icon.svg') }}" alt="Neural" width="76" height="76">
         <h1>Hi, I'm Neural.</h1>
         <p>A small AI that learns from every chat. Rate my answers and teach me when I'm wrong.</p>
         <div class="suggestions">
-          <button>Why is the sky blue?</button>
-          <button>Tell me a joke</button>
-          <button>How do you spell becuase?</button>
-          <button>What is 48 * 12?</button>
+          <button data-ask="What is a thesis statement?"><span>📚</span><b>Help with English</b><small>What is a thesis statement?</small></button>
+          <button data-ask="What caused World War 1?"><span>🏛️</span><b>Study history</b><small>What caused World War 1?</small></button>
+          <button data-ask="How do I make a list in Python?"><span>💻</span><b>Learn to code</b><small>How do I make a list in Python?</small></button>
+          <button data-ask="How many r's are in strawberry?"><span>🔤</span><b>Count letters</b><small>How many r's are in strawberry?</small></button>
         </div>
       </div>
       <div id="thread"></div>
@@ -83,7 +93,7 @@
                accept=".txt,.md,.pdf,.docx,.csv,.json,.py,.js,.ts,.html,.css,.lua,.luau,.xml,.log,.yml,.yaml,.java,.c,.cpp,.cs,.sql">
         <div class="input-col">
           <button type="button" id="target" class="target-pill" title="Choose which agent answers">🧠 Neural · picks the best agent ▾</button>
-          <textarea id="input" rows="1" maxlength="500" placeholder="Message Neural..." autofocus></textarea>
+          <textarea id="input" rows="1" maxlength="4000" placeholder="Message Neural..." autofocus></textarea>
         </div>
         <button type="button" id="mic-btn" class="round-btn" title="Talk instead of typing" aria-label="Talk">🎤</button>
         <canvas id="mic-orb" class="mic-orb" hidden title="Listening... click to stop"></canvas>
@@ -170,6 +180,37 @@
         Bigger bubbles know more topics. Drag them around, and click one to see what it does or to ask it directly.</p>
       <canvas id="agent-graph" class="agent-graph"></canvas>
       <div id="agent-info" class="agent-info"></div>
+    </div>
+  </div>
+
+  <div id="tools-modal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>🔌 Tools (MCP)</h2>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">Connect MCP servers (the same tools Claude Desktop and other AI apps use) and run their
+        tools here. Results show up in your chat. Servers are saved in <code>saved/mcp.json</code>.</p>
+      <div id="tools-list" class="tools-list"></div>
+      <details class="tools-add" id="tools-add">
+        <summary>＋ Add an MCP server</summary>
+        <div class="tools-form">
+          <input id="mcp-name" placeholder="Name (e.g. files)">
+          <input id="mcp-command" placeholder="Command (e.g. npx, uvx, python)">
+          <input id="mcp-args" placeholder="Arguments (e.g. -y @modelcontextprotocol/server-filesystem ~/Documents)">
+          <div class="row">
+            <button id="mcp-add" class="primary">Connect</button>
+            <button id="mcp-add-neural" class="link">Try it: connect Neural to itself</button>
+          </div>
+        </div>
+      </details>
+      <details class="tools-add">
+        <summary>Use Neural in other AI apps (like Claude Desktop)</summary>
+        <p class="muted small">Add this to the app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config).
+          Then it can ask Neural questions and teach it.</p>
+        <div class="code"><div class="code-head"><span>json</span><button type="button" data-code="copy">⧉ Copy</button></div>
+          <pre><code id="neural-mcp-config"></code></pre></div>
+      </details>
     </div>
   </div>
 

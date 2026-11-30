@@ -242,6 +242,7 @@ MENTION_RE = re.compile(r"^@([a-z]+)\b[\s,:]*", re.I)
 SAVE_FILE_RE = re.compile(r"\b(save|download|make|turn|put|export)\b.*\b(that|it|this|the code|code)\b.*\bfile\b", re.I)
 FILE_SUMMARY_RE = re.compile(r"\b(summar|what('| i)?s (the|this|my) (file|document|doc|pdf)|what is (it|this) about|what('s| is) in (the|my|this) (file|document|doc|pdf))", re.I)
 CODE_RE = re.compile(r"```(\w*)\n?(.*?)```", re.S)
+USER_CODE_RE = re.compile(r"```(\w*)\n(.*?)(?:```|$)", re.S)
 EXTENSIONS = {"python": ".py", "py": ".py", "javascript": ".js", "js": ".js", "html": ".html",
               "css": ".css", "lua": ".lua", "luau": ".lua", "json": ".json", "bash": ".sh",
               "sh": ".sh", "bat": ".bat", "java": ".java", "c": ".c", "cpp": ".cpp", "sql": ".sql"}
@@ -356,6 +357,14 @@ class Brain:
         if SAVE_FILE_RE.search(corrected):
             answer, source, who, extra = self.code_to_file(history)
             return done(answer, source, who, **extra)
+
+        # Pasted code: show it back with a ▶ Run button.
+        pasted = USER_CODE_RE.search(message)
+        if pasted and agent in (None, "tech"):
+            lang = (pasted.group(1) or "").lower() or guess_ext(pasted.group(2)).lstrip(".")
+            lang = {"py": "python", "js": "javascript", "txt": ""}.get(lang, lang)
+            return done(f"Here's your code. Press ▶ Run to try it:\n```{lang}\n{pasted.group(2).strip()}\n```",
+                        "code", "tech")
 
         spell = SPELL_RE.search(message) or SPELL_RE.search(corrected)
         if spell and agent in (None, "english"):

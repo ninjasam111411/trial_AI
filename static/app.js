@@ -11,6 +11,8 @@ const SOURCES = {
   calculator: "calculator",
   spelling: "spelling",
   letters: "letter counter",
+  code: "your code",
+  tool: "tool result",
   learned: "learned from you",
   researched: "looked it up",
   researching: "researching",
@@ -89,10 +91,13 @@ function highlight(code, lang) {
   return out + escapeHtml(code.slice(last));
 }
 
+const RUNNABLE = new Set(["python", "py", "javascript", "js", "html"]);
+
 function codeBlock(lang, code) {
   code = code.replace(/\n$/, "");
   lang = (lang || guessLang(code)).toLowerCase();
   return `<div class="code"><div class="code-head"><span>${escapeHtml(lang)}</span>` +
+    (RUNNABLE.has(lang) ? `<button type="button" data-code="run" data-lang="${lang}">▶ ${lang === "html" ? "Preview" : "Run"}</button>` : "") +
     `<button type="button" data-code="copy">⧉ Copy</button>` +
     `<button type="button" data-code="save" data-ext="${CODE_EXT[lang] || "txt"}">⬇ Save file</button></div>` +
     `<pre><code>${highlight(code, lang)}</code></pre></div>`;
@@ -123,6 +128,64 @@ function renderText(part) {
   return html;
 }
 
+// ▶ Run: Python on this computer, JavaScript in a sandboxed worker, HTML as a preview.
+function showRunOutput(block, text, isError) {
+  let out = block.querySelector(".run-out");
+  if (!out) { out = el("pre", "run-out"); block.append(out); }
+  out.classList.toggle("error", !!isError);
+  out.textContent = text || "(no output)";
+  scrollDown();
+}
+
+function runJs(code) {
+  return new Promise((resolve) => {
+    const src = `const out=[];const fmt=(a)=>a.map(x=>typeof x==="object"?JSON.stringify(x):String(x)).join(" ");
+      console.log=(...a)=>out.push(fmt(a));console.error=(...a)=>out.push("Error: "+fmt(a));
+      onmessage=(e)=>{try{const r=(0,eval)(e.data);if(r!==undefined&&!out.length)out.push(fmt([r]));postMessage({out:out.join(String.fromCharCode(10))});}
+      catch(err){postMessage({out:out.join(String.fromCharCode(10)),err:String(err)});}};`;
+    const w = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+    const timer = setTimeout(() => { w.terminate(); resolve({ out: "", err: "Stopped: ran longer than 5 seconds." }); }, 5000);
+    w.onmessage = (e) => { clearTimeout(timer); w.terminate(); resolve(e.data); };
+    w.postMessage(code);
+  });
+}
+
+function previewHtml(code) {
+  const m = el("div", "modal");
+  const card = el("div", "modal-card wide");
+  const head = el("div", "modal-head");
+  head.append(el("h2", "", "▶ Preview"));
+  const x = el("button", "icon-btn", "✕"); x.onclick = () => m.remove();
+  head.append(x);
+  const frame = el("iframe", "preview-frame");
+  frame.setAttribute("sandbox", "allow-scripts");  // can't reach Neural or your files
+  frame.srcdoc = code;
+  card.append(head, frame);
+  m.append(card);
+  m.onclick = (e) => { if (e.target === m) m.remove(); };
+  document.body.append(m);
+}
+
+async function runCode(block, lang, code, btn) {
+  if (lang === "html") return previewHtml(code);
+  btn.disabled = true;
+  btn.textContent = "⏳ Running";
+  try {
+    if (lang === "javascript" || lang === "js") {
+      const r = await runJs(code);
+      showRunOutput(block, [r.out, r.err].filter(Boolean).join("\n"), !!r.err);
+    } else {
+      const r = await api("/api/run", { method: "POST", body: JSON.stringify({ language: "python", code }) });
+      showRunOutput(block, [r.stdout, r.stderr].filter(Boolean).join("\n"), r.exit !== 0);
+    }
+  } catch (err) {
+    showRunOutput(block, err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "▶ Run";
+  }
+}
+
 function downloadText(name, content) {
   const url = URL.createObjectURL(new Blob([content], { type: "text/plain" }));
   const a = el("a"); a.href = url; a.download = name;
@@ -133,7 +196,9 @@ function downloadText(name, content) {
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-code]");
   if (!btn) return;
-  const code = btn.closest(".code").querySelector("code").textContent;
+  const block = btn.closest(".code");
+  const code = block.querySelector("code").textContent;
+  if (btn.dataset.code === "run") return runCode(block, btn.dataset.lang, code, btn);
   if (btn.dataset.code === "copy") {
     navigator.clipboard?.writeText(code);
     toast("Code copied");
@@ -182,15 +247,28 @@ $("#theme").onclick = () =>
 $("#open-side").onclick = () => document.body.classList.add("side-open");
 $("#close-side").onclick = $("#scrim").onclick = () => document.body.classList.remove("side-open");
 
+function dayGroup(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  const days = Math.floor((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "Previous 7 days" : "Older";
+}
+
 async function loadChatList() {
-  const chats = await api("/api/conversations");
+  const q = $("#chat-search").value.trim();
+  const chats = await api(q ? `/api/search?q=${encodeURIComponent(q)}` : "/api/conversations");
   const list = $("#chat-list");
   list.innerHTML = "";
-  if (!chats.length) list.append(el("div", "muted small", "  No chats yet"));
+  if (!chats.length) list.append(el("div", "empty-list", q ? "No chats match that." : "No chats yet. Say hi!"));
+  let group = null;
   for (const c of chats) {
+    const g = q ? "Results" : dayGroup(c.updated);
+    if (g !== group) { list.append(el("div", "side-label", g)); group = g; }
     const item = el("div", "chat-item" + (c.id === currentId ? " active" : ""));
     item.append(el("span", "", c.title));
-    const del = el("button", "del", "🗑");
+    const ren = el("button", "item-act", "✎");
+    ren.title = "Rename";
+    ren.onclick = (e) => { e.stopPropagation(); renameChat(c.id, c.title); };
+    const del = el("button", "item-act del", "🗑");
     del.title = "Delete chat";
     del.onclick = async (e) => {
       e.stopPropagation();
@@ -199,11 +277,32 @@ async function loadChatList() {
       if (c.id === currentId) newChat();
       loadChatList();
     };
-    item.append(del);
+    item.append(ren, del);
     item.onclick = () => openChat(c.id);
     list.append(item);
   }
+  $("#rename-chat").hidden = $("#export-chat").hidden = !currentId;
 }
+
+async function renameChat(id, title) {
+  const name = prompt("Rename chat:", title);
+  if (!name || !name.trim()) return;
+  await api(`/api/conversations/${id}`, { method: "PATCH", body: JSON.stringify({ title: name.trim() }) });
+  if (id === currentId) $("#title").textContent = name.trim();
+  loadChatList();
+}
+
+let searchTimer = null;
+$("#chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadChatList, 200); });
+$("#rename-chat").onclick = () => currentId && renameChat(currentId, $("#title").textContent);
+$("#export-chat").onclick = async () => {
+  if (!currentId) return;
+  const c = await api(`/api/conversations/${currentId}`);
+  const lines = [`# ${c.title}`, ""];
+  for (const m of c.messages) lines.push(`**${m.role === "User" ? "You" : "Neural"}:** ${m.message}`, "");
+  downloadText(`${c.title.replace(/[^\w -]+/g, "").trim() || "chat"}.md`, lines.join("\n"));
+  toast("Chat downloaded", "good");
+};
 
 function newChat() {
   currentId = null;
@@ -498,7 +597,7 @@ input.addEventListener("keydown", (e) => {
 });
 $("#composer").onsubmit = (e) => { e.preventDefault(); sendMessage(input.value); };
 document.querySelectorAll(".suggestions button").forEach((b) => {
-  b.onclick = () => sendMessage(b.textContent);
+  b.onclick = () => sendMessage(b.dataset.ask || b.textContent);
 });
 send.disabled = true;
 
@@ -604,6 +703,8 @@ const BIG = {
            disk: "about 1 GB" },
   medium: { name: "Much smarter", params: "110M", time: { "mac-gpu": "about 8-16 hours (overnight)", gpu: "about 4-8 hours",
             cpu: "several days (not recommended)" }, disk: "about 3 GB" },
+  large: { name: "Biggest", params: "335M", time: { "mac-gpu": "several days", gpu: "1-3 days on a strong graphics card (12 GB+)",
+           cpu: "weeks (not recommended)" }, disk: "about 8 GB" },
 };
 function renderBig(s) {
   const t = s.training, box = $("#big-plans"), status = $("#big-status");
@@ -781,7 +882,7 @@ $("#target").onclick = () => {
   const menu = $("#target-menu");
   menu.innerHTML = "";
   for (const a of agents) {
-    if (a.id === "files" || a.id === "memory") continue;
+    if (["files", "memory", "tools"].includes(a.id)) continue;
     const b = el("button", "", `${a.emoji} ${a.id === "neural" ? "Neural (picks for you)" : a.name}`);
     b.type = "button";
     b.title = a.about;
@@ -933,7 +1034,7 @@ function showAgentInfo(id) {
     a.id === "memory" ? `${a.topics} things people taught it` : `${a.topics} topics`));
   head.append(t);
   box.append(head, el("p", "", a.about));
-  if (!["files", "memory"].includes(id)) {
+  if (!["files", "memory", "tools"].includes(id)) {
     const ask = el("button", "primary", id === "neural" ? "Let Neural pick (default)" : `Ask ${a.name} directly`);
     ask.onclick = () => { setTarget(id); graphModal.hidden = true; graph.running = false; input.focus(); };
     box.append(ask);
@@ -1122,7 +1223,7 @@ function showSub(anchor, items) {
 }
 $("#pm-agents").onclick = $("#pm-agents").onmouseenter = (e) => {
   e.stopPropagation();
-  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory"].includes(a.id)).map((a) => ({
+  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory", "tools"].includes(a.id)).map((a) => ({
     icon: a.emoji, label: a.id === "neural" ? "Neural picks (default)" : a.name, title: a.about,
     on: (targetAgent || "neural") === a.id, run: () => { setTarget(a.id); input.focus(); },
   })).concat(["-", { icon: "🫧", label: "See all agents", run: () => openAgents() }]));
@@ -1161,9 +1262,127 @@ function setResearch(on) {
 }
 $("#pm-research").onclick = () => { closePlus(); setResearch(!researchNext); input.focus(); };
 
+// ---------- 🔌 Tools (MCP) ----------
+const toolsModal = $("#tools-modal");
+
+function toolForm(server, tool) {
+  const card = el("div", "tool-card");
+  card.append(el("b", "", tool.title || tool.name));
+  if (tool.description) card.append(el("div", "muted small", tool.description));
+  const props = (tool.inputSchema && tool.inputSchema.properties) || {};
+  const required = new Set((tool.inputSchema && tool.inputSchema.required) || []);
+  const fields = {};
+  const ordered = Object.entries(props).sort((a, b) => required.has(b[0]) - required.has(a[0]));
+  for (const [key, spec] of ordered) {
+    const label = el("label", "tool-field");
+    label.append(el("span", "", key + (required.has(key) ? " *" : "") + (spec.description ? ` · ${spec.description}` : "")));
+    let field;
+    if (spec.type === "boolean") { field = el("input"); field.type = "checkbox"; }
+    else if (spec.type === "number" || spec.type === "integer") { field = el("input"); field.type = "number"; }
+    else if (spec.type === "string" && !spec.enum) { field = el("input"); field.type = "text"; }
+    else if (spec.enum) { field = el("select"); spec.enum.forEach((v) => field.append(new Option(v, v))); }
+    else { field = el("textarea"); field.placeholder = "JSON"; }
+    fields[key] = { field, spec };
+    label.append(field);
+    card.append(label);
+  }
+  const run = el("button", "primary", "▶ Run tool");
+  const out = el("pre", "run-out"); out.hidden = true;
+  run.onclick = async () => {
+    const args = {};
+    try {
+      for (const [key, { field, spec }] of Object.entries(fields)) {
+        if (spec.type === "boolean") args[key] = field.checked;
+        else if (field.value === "") continue;
+        else if (spec.type === "number" || spec.type === "integer") args[key] = Number(field.value);
+        else if (field.tagName === "TEXTAREA") args[key] = JSON.parse(field.value);
+        else args[key] = field.value;
+      }
+    } catch { return toast("One of the JSON fields isn't valid JSON.", "bad"); }
+    run.disabled = true; run.textContent = "⏳ Running";
+    try {
+      const r = await api("/api/mcp/call", { method: "POST",
+        body: JSON.stringify({ server, tool: tool.name, arguments: args, conversation_id: currentId }) });
+      out.hidden = false; out.classList.toggle("error", r.error);
+      out.textContent = r.answer.replace(/^🔌 \*\*.*?\*\*.*\n\n/, "");
+      if (!currentId) currentId = r.conversation_id;
+      await openChat(currentId);
+    } catch (err) { out.hidden = false; out.classList.add("error"); out.textContent = err.message; }
+    run.disabled = false; run.textContent = "▶ Run tool";
+  };
+  card.append(run, out);
+  return card;
+}
+
+let toolsRender = 0;
+async function openTools() {
+  toolsModal.hidden = false;
+  document.body.classList.remove("side-open");
+  const list = $("#tools-list");
+  const mine = ++toolsRender;  // only the newest refresh gets drawn
+  if (!list.children.length) list.innerHTML = "<div class='muted small'>Connecting to your servers...</div>";
+  let data;
+  try { data = await api("/api/mcp"); }
+  catch (err) { list.innerHTML = ""; list.append(el("div", "muted", err.message)); return; }
+  if (mine !== toolsRender) return;
+  $("#neural-mcp-config").textContent = JSON.stringify(data.neural_server, null, 2);
+  list.innerHTML = "";
+  if (!data.servers.length) {
+    list.append(el("div", "muted small", "No servers yet. Add one below. Tip: \"Try it: connect Neural to itself\" is a quick way to see how it works."));
+    $("#tools-add").open = true;
+  }
+  for (const s of data.servers) {
+    const box = el("div", "server-box");
+    const head = el("div", "server-head");
+    head.append(el("span", "dot " + (s.ok ? "ok" : "bad")), el("b", "", s.name),
+                el("span", "muted small", s.ok ? `${s.tools.length} tools` : s.error));
+    const rm = el("button", "link", "Remove");
+    rm.onclick = async () => {
+      if (!confirm(`Remove ${s.name}?`)) return;
+      await api(`/api/mcp/servers/${encodeURIComponent(s.name)}`, { method: "DELETE" });
+      openTools();
+    };
+    head.append(rm);
+    box.append(head);
+    s.tools.forEach((t) => box.append(toolForm(s.name, t)));
+    list.append(box);
+  }
+}
+
+async function addServer(name, command, args) {
+  $("#mcp-add").disabled = true;
+  try {
+    const r = await api("/api/mcp/servers", { method: "POST", body: JSON.stringify({ name, command, args }) });
+    toast(r.ok ? `🔌 Connected ${r.name}` : `Couldn't connect: ${r.error}`, r.ok ? "good" : "bad");
+    openTools();
+  } catch (err) { toast(err.message, "bad"); }
+  $("#mcp-add").disabled = false;
+}
+$("#mcp-add").onclick = () => addServer($("#mcp-name").value, $("#mcp-command").value, $("#mcp-args").value);
+$("#mcp-add-neural").onclick = async () => {
+  const data = await api("/api/mcp");
+  const spec = data.neural_server.mcpServers.neural;
+  addServer("neural-self", spec.command, spec.args);
+};
+$("#open-tools").onclick = openTools;
+toolsModal.addEventListener("click", (e) => {
+  if (e.target === toolsModal || e.target.closest("[data-close]")) toolsModal.hidden = true;
+});
+
+// ---------- keyboard shortcuts ----------
+$("#kbd-new").textContent = (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ") + "⇧O";
+document.addEventListener("keydown", (e) => {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
+  else if (mod && e.key.toLowerCase() === "k") { e.preventDefault(); document.body.classList.add("side-open"); $("#chat-search").focus(); }
+  else if (e.key === "/" && document.activeElement === document.body) { e.preventDefault(); input.focus(); }
+});
+
+// ---------- installable app (works offline once installed) ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 // ---------- start ----------
 pollResearch();
-makeOrb($("#hero-orb"), "working", 96);
 loadChatList();
 loadAgents();
 refreshStats().catch(() => {});

@@ -23,6 +23,7 @@ import uuid
 from flask import Flask, Response, g, jsonify, render_template, request
 
 import files
+import mcp_client
 import memory
 import research
 import updater
@@ -63,6 +64,26 @@ def is_admin():
 
 
 # ---- Pages ---------------------------------------------------------------
+@app.get("/manifest.webmanifest")
+def manifest():
+    """Lets you install Neural as an app (Chrome/Edge: the install icon in the address bar)."""
+    return jsonify({
+        "name": "Neural", "short_name": "Neural", "start_url": "/", "scope": "/",
+        "display": "standalone", "background_color": "#0b0c10", "theme_color": "#0b0c10",
+        "description": "A small AI trained from scratch that learns from your chats.",
+        "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                  {"src": "/static/icons/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
+    })
+
+
+@app.get("/sw.js")
+def service_worker():
+    return app.send_static_file("sw.js"), 200, {"Content-Type": "text/javascript",
+                                                "Cache-Control": "no-cache"}
+
+
+
 @app.route("/")
 def home():
     return render_template("index.html")
@@ -98,6 +119,11 @@ def rename_conversation(cid):
     return jsonify({"ok": True})
 
 
+@app.get("/api/search")
+def search_chats():
+    return jsonify(memory.search(g.uid, request.args.get("q", "")))
+
+
 @app.get("/api/export")
 def export_chats():
     """Download all of this browser's chats as a file."""
@@ -117,8 +143,8 @@ def chat():
 
     if not message:
         return jsonify({"error": "Please enter a message."}), 400
-    if len(message) > 500:
-        return jsonify({"error": "Message is too long (500 characters max)."}), 400
+    if len(message) > 4000:
+        return jsonify({"error": "Message is too long (4,000 characters max)."}), 400
 
     style = "plain" if data.get("style") == "plain" else "casual"
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
@@ -154,6 +180,96 @@ def chat():
                        options=result.get("options"), file=result.get("file"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+# ---- 🔌 MCP tools -----------------------------------------------------------
+MCP_ON = os.environ.get("NEURAL_MCP", "1") == "1"
+mcp = mcp_client.MCPManager()
+
+
+def local_only():
+    """Starting programs is only allowed for someone on this same computer."""
+    if not MCP_ON or request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Tools can only be set up on the computer running Neural."}), 403
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    return None
+
+
+@app.get("/api/mcp")
+def mcp_status():
+    if (blocked := local_only()):
+        return blocked
+    return jsonify({"servers": mcp.status(),
+                    "neural_server": {"mcpServers": {"neural": mcp_client.neural_server_spec()}}})
+
+
+@app.post("/api/mcp/servers")
+def mcp_add():
+    if (blocked := local_only()):
+        return blocked
+    d = request.get_json(silent=True) or {}
+    if not str(d.get("command", "")).strip():
+        return jsonify({"error": "A command is needed (for example: npx)."}), 400
+    name = mcp.add(str(d.get("name") or "server"), str(d["command"]), d.get("args", ""), d.get("env"))
+    try:
+        mcp.connect(name)
+    except mcp_client.MCPError as e:
+        return jsonify({"name": name, "ok": False, "error": str(e)})
+    return jsonify({"name": name, "ok": True})
+
+
+@app.delete("/api/mcp/servers/<name>")
+def mcp_remove(name):
+    if (blocked := local_only()):
+        return blocked
+    mcp.remove(name)
+    return jsonify({"ok": True})
+
+
+@app.post("/api/mcp/call")
+def mcp_call():
+    if (blocked := local_only()):
+        return blocked
+    d = request.get_json(silent=True) or {}
+    server, tool = str(d.get("server", "")), str(d.get("tool", ""))
+    try:
+        text, is_error = mcp.call(server, tool, d.get("arguments") or {})
+    except mcp_client.MCPError as e:
+        text, is_error = str(e), True
+    reply = f"🔌 **{server} › {tool}**{' (error)' if is_error else ''}\n\n{text}"
+    cid = str(d.get("conversation_id") or "")
+    if not cid or not memory.get_conversation(cid, g.uid):
+        cid = memory.create_conversation(g.uid)
+    memory.add_message(cid, "User", f"🔌 Ran {server} › {tool}")
+    memory.add_message(cid, "Bot", reply, source="tool", agent="tools")
+    return jsonify({"answer": reply, "error": is_error, "conversation_id": cid})
+
+
+# ---- ▶ Run code ------------------------------------------------------------
+RUN_CODE = os.environ.get("NEURAL_RUN_CODE", "1") == "1"
+
+
+@app.post("/api/run")
+def run_code():
+    """Run a Python snippet from the chat. Only for someone using Neural on this
+    same computer (never over the network), with a time limit."""
+    if not RUN_CODE or request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Running code is only allowed on the computer running Neural."}), 403
+    code = str((request.get_json(silent=True) or {}).get("code", ""))
+    if not code.strip() or len(code) > 20000:
+        return jsonify({"error": "Nothing to run (or the code is too long)."}), 400
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            r = subprocess.run([sys.executable, "-I", "-c", code], cwd=tmp, capture_output=True,
+                               text=True, timeout=10, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL)
+            out, err, code_ = r.stdout, r.stderr, r.returncode
+        except subprocess.TimeoutExpired as e:
+            out, err, code_ = (e.stdout or "") if isinstance(e.stdout, str) else "", \
+                "Stopped: the code ran longer than 10 seconds.", -1
+    return jsonify({"stdout": out[-20000:], "stderr": err[-8000:], "exit": code_})
 
 
 # ---- Looking things up ---------------------------------------------------
@@ -301,6 +417,8 @@ BIG_PLANS = {
                   pretrain_steps=12000, chat_steps=3000, batch=16, accum=1),
     "medium": dict(name="Much smarter", preset="medium", stories_mb=600, wiki_mb=600,
                    pretrain_steps=30000, chat_steps=4000, batch=8, accum=2),
+    "large": dict(name="Biggest", preset="large", stories_mb=2000, wiki_mb=1500,
+                  pretrain_steps=60000, chat_steps=6000, batch=8, accum=4),
 }
 NEXT_PRETRAIN = SAVE_DIR / "next_pretrain.pt"
 NEXT_MODEL = SAVE_DIR / "next_model.pt"
@@ -358,7 +476,7 @@ def train_big():
         return jsonify({"error": "Already training."}), 409
     plan = (request.get_json(silent=True) or {}).get("plan")
     if plan not in BIG_PLANS:
-        return jsonify({"error": "Pick small or medium."}), 400
+        return jsonify({"error": "Pick small, medium or large."}), 400
     training.update(running=True, stage="Starting", progress=0, log=[], error=None,
                     stopping=False, big=plan)
     threading.Thread(target=run_big, args=(plan,), daemon=True).start()
