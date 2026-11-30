@@ -30,7 +30,9 @@ downloaded model. It comes with a chat app that runs in your browser and
   Neural asks you with tap-to-answer options. Open **🫧 Agents** in the sidebar
   to see them as bubbles (drag them around), or pick one under the message box
   (or type `@history ...`) to ask it directly. Add agents in `agents.py`.
-- **➕ Attach files:** text, PDF, Word (.docx) and code files. The Files agent
+- **＋ menu:** Upload or add files (⌘U / Ctrl+U), Agents, Style (casual or
+  textbook, read aloud), and Research (look up your next question online).
+- **Attach files:** text, PDF, Word (.docx) and code files. The Files agent
   answers questions from them ("when is my test?", "what is the file about?").
 - **🎤 Talk to text** (Chrome or Edge; that part needs internet) and **🔊 read
   aloud** (your computer's built-in voice; works offline). Turn on "Read

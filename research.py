@@ -44,8 +44,14 @@ def is_question(text):
     return text.strip().endswith("?") or bool(QUESTION_RE.match(text))
 
 
+# Polite phrasing isn't personal: "can you tell me about the aurora".
+POLITE_RE = re.compile(r"\b(can|could|would|will) (you|u)\b|\b(tell|give|show|teach) (me|us)\b|"
+                       r"\bexplain( to)? (me|us)\b|\bdo (you|u) know\b|\bi (want|need|would like) to know\b|"
+                       r"\bi('m| am) (wondering|curious)\b|\bhelp me (understand|learn)\b|\bto (me|us)\s*[?.!]*$", re.I)
+
+
 def should_research(question):
-    words = set(re.findall(r"[a-z']+", question.lower()))
+    words = set(re.findall(r"[a-z']+", POLITE_RE.sub(" ", question.lower())))
     return ENABLED and not (words & PERSONAL) and len(keywords(question)) >= 1
 
 
@@ -105,9 +111,9 @@ class Researcher:
         tmp.write_text(json.dumps(self.jobs[-300:], indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(QUEUE_FILE)
 
-    def add(self, owner, cid, question):
+    def add(self, owner, cid, question, teach=True):
         job = {"id": uuid.uuid4().hex[:10], "owner": owner, "cid": cid, "question": question,
-               "status": "pending", "created": int(time.time()), "delivered": False}
+               "status": "pending", "created": int(time.time()), "delivered": False, "teach": teach}
         with _lock:
             self.jobs.append(job)
             self._save()

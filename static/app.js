@@ -12,6 +12,7 @@ const SOURCES = {
   spelling: "spelling",
   learned: "learned from you",
   researched: "looked it up",
+  researching: "researching",
   fallback: "doesn't know yet",
 };
 
@@ -447,6 +448,7 @@ async function sendMessage(text) {
   autoGrow();
 
   const userMsg = addUser(text);  // show your message right away
+  const wasResearch = researchNext;
   const typing = showTyping();
   const started = Date.now();
 
@@ -454,7 +456,7 @@ async function sendMessage(text) {
     const data = await api("/api/chat", {
       method: "POST",
       body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent,
-                             research: store.get("neural-research") !== "off",
+                             research: researchNext ? "force" : store.get("neural-research") !== "off",
                              style: store.get("neural-style") === "plain" ? "plain" : "casual" }),
     });
     await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
@@ -464,6 +466,7 @@ async function sendMessage(text) {
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file });
     pulseAgents(data.agent, data.consulted);
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
+    if (wasResearch) setResearch(false);
     if (!currentId) { currentId = data.conversation_id; }
     loadChatList().then(() => {
       const active = document.querySelector(".chat-item.active span");
@@ -915,7 +918,6 @@ function pulseAgents(answered, consulted) {
 }
 
 // ---------- ➕ attach files ----------
-$("#attach-btn").onclick = () => $("#attach-input").click();
 $("#attach-input").onchange = async (e) => {
   const file = e.target.files[0];
   e.target.value = "";
@@ -1032,6 +1034,88 @@ $("#research").onchange = (e) => {
   store.set("neural-research", e.target.checked ? "on" : "off");
   toast(e.target.checked ? "I'll look things up when I don't know" : "Looking things up is off");
 };
+
+// ---------- ＋ menu ----------
+const plusMenu = $("#plus-menu"), pmSub = $("#pm-sub");
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
+$("#pm-upload-key").textContent = isMac ? "⌘U" : "Ctrl+U";
+let researchNext = false;
+
+function closePlus() {
+  plusMenu.hidden = true; pmSub.hidden = true;
+  $("#plus-btn").classList.remove("open"); $("#plus-btn").textContent = "＋";
+}
+$("#plus-btn").onclick = (e) => {
+  e.stopPropagation();
+  const open = plusMenu.hidden;
+  closePlus();
+  if (open) { plusMenu.hidden = false; $("#plus-btn").classList.add("open"); $("#plus-btn").textContent = "✕"; }
+};
+document.addEventListener("click", (e) => { if (!e.target.closest("#plus-menu, #plus-btn")) closePlus(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closePlus();
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "u") {  // ⌘U / Ctrl+U: upload
+    e.preventDefault();
+    $("#attach-input").click();
+  }
+});
+$("#pm-upload").onclick = () => { closePlus(); $("#attach-input").click(); };
+
+function showSub(anchor, items) {
+  pmSub.innerHTML = "";
+  for (const it of items) {
+    if (it === "-") { pmSub.append(el("div", "pm-sep")); continue; }
+    const b = el("button", "pm-item");
+    b.type = "button";
+    b.append(el("span", "pm-icon", it.icon), el("span", "pm-label", it.label),
+             el("span", "pm-key", it.on ? "✓" : ""));
+    if (it.title) b.title = it.title;
+    b.onclick = () => { it.run(); closePlus(); };
+    pmSub.append(b);
+  }
+  pmSub.style.bottom = (plusMenu.offsetHeight - anchor.offsetTop - anchor.offsetHeight - 6) + "px";
+  pmSub.hidden = false;
+}
+$("#pm-agents").onclick = $("#pm-agents").onmouseenter = (e) => {
+  e.stopPropagation();
+  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory"].includes(a.id)).map((a) => ({
+    icon: a.emoji, label: a.id === "neural" ? "Neural picks (default)" : a.name, title: a.about,
+    on: (targetAgent || "neural") === a.id, run: () => { setTarget(a.id); input.focus(); },
+  })).concat(["-", { icon: "🫧", label: "See all agents", run: () => openAgents() }]));
+};
+$("#pm-style").onclick = $("#pm-style").onmouseenter = (e) => {
+  e.stopPropagation();
+  const casual = store.get("neural-style") !== "plain";
+  const loud = store.get("neural-read-aloud") === "on";
+  showSub($("#pm-style"), [
+    { icon: "💬", label: "Talk like a person", on: casual, run: () => setStyle(true) },
+    { icon: "📖", label: "Textbook style", on: !casual, run: () => setStyle(false) },
+    "-",
+    { icon: "🔊", label: "Read answers out loud", on: loud, run: () => {
+      $("#read-aloud").checked = !loud; $("#read-aloud").onchange({ target: $("#read-aloud") }); } },
+  ]);
+};
+[$("#pm-upload"), $("#pm-research")].forEach((b) => (b.onmouseenter = () => (pmSub.hidden = true)));
+function setStyle(casual) {
+  $("#casual").checked = casual;
+  $("#casual").onchange({ target: $("#casual") });
+}
+
+function setResearch(on) {
+  researchNext = on;
+  $("#pm-research-on").textContent = on ? "✓" : "";
+  document.querySelector(".research-chip")?.remove();
+  if (on) {
+    const chip = el("button", "attached-chip research-chip", "🔎 Research: I'll look up your next question ✕");
+    chip.type = "button";
+    chip.onclick = () => setResearch(false);
+    $("#attached").prepend(chip);
+  }
+  $("#attached").hidden = !$("#attached").children.length;
+  input.placeholder = on ? "What should I research?" :
+    (targetAgent ? `Ask the ${agentsById[targetAgent].name} agent...` : "Message Neural...");
+}
+$("#pm-research").onclick = () => { closePlus(); setResearch(!researchNext); input.focus(); };
 
 // ---------- start ----------
 pollResearch();
