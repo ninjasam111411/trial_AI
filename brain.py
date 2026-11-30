@@ -25,6 +25,8 @@ from learning import ChatLog, Speller, TaughtStore, words_in
 from style import FOLLOW_UPS, OPENERS, humanize, kind_for
 from agents import AGENTS, agent_for, public_list
 from files import search as search_files
+from encyclopedia import Encyclopedia
+from research import is_personal, is_question
 
 MATCH_THRESHOLD = 0.72
 
@@ -295,6 +297,7 @@ class Brain:
         self.taught = TaughtStore()
         self.knowledge = None
         self.neural = None
+        self.encyclopedia = Encyclopedia()
         self.last_reply = None
         self.reload_knowledge()
         self.reload_model()
@@ -307,6 +310,7 @@ class Brain:
                             for r in i["responses"] if len(r) > 25]
 
     def reload_model(self):
+        self.encyclopedia = Encyclopedia()  # pick up a newly built encyclopedia too
         self.neural = None
         self.model_error = None
         if Path(self.model_path).exists():
@@ -431,6 +435,14 @@ class Brain:
                 answer = humanize(answer, kind_for(intent))
             return done(answer, "knowledge", who)
 
+        # The offline encyclopedia (all of Simple English Wikipedia, if downloaded).
+        if agent in (None, "wiki") and self.encyclopedia.available() and is_question(message) \
+                and not is_personal(message):
+            hit = self.encyclopedia.search(corrected)
+            if hit:
+                title, text = hit
+                return done(f"{text} (From my offline encyclopedia: {title})", "encyclopedia", "wiki")
+
         if self.neural and agent in (None, "neural"):
             guess = self.neural.generate(corrected, history)
             g = _normalize(guess)
@@ -523,7 +535,9 @@ class Brain:
             "model_ready": self.neural is not None,
             "model": self.neural.info if self.neural else None,
             "model_error": self.model_error,
-            "agents": public_list(self.knowledge.agent_topics),
+            "agents": public_list({**self.knowledge.agent_topics,
+                                   "wiki": self.encyclopedia.count() if self.encyclopedia.available() else 0}),
+            "encyclopedia_articles": self.encyclopedia.count() if self.encyclopedia.available() else 0,
             **self.speller.stats(),
             **self.chat_log.stats(),
         }

@@ -53,6 +53,8 @@ AGENTS = [
     {"id": "friend", "name": "Friend", "emoji": "💬", "color": "#c084fc",
      "about": "Small talk, jokes, riddles, stories, and questions about Neural itself.",
      "packs": ["smalltalk", "intents"]},  # anything else in intents.json lands here
+    {"id": "wiki", "name": "Encyclopedia", "emoji": "📖", "color": "#e2e8f0",
+     "about": "All of Simple English Wikipedia, on your computer. Works offline (download it in the Brain panel)."},
     {"id": "memory", "name": "Memory", "emoji": "💡", "color": "#fbbf24",
      "about": "Everything people have taught Neural in chat."},
     {"id": "tools", "name": "Tools", "emoji": "🔌", "color": "#2dd4bf",

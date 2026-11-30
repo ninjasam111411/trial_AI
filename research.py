@@ -50,9 +50,14 @@ POLITE_RE = re.compile(r"\b(can|could|would|will) (you|u)\b|\b(tell|give|show|te
                        r"\bi('m| am) (wondering|curious)\b|\bhelp me (understand|learn)\b|\bto (me|us)\s*[?.!]*$", re.I)
 
 
-def should_research(question):
+def is_personal(question):
+    """About you or Neural ("my dog", "your name"): can't be looked up anywhere."""
     words = set(re.findall(r"[a-z']+", POLITE_RE.sub(" ", question.lower())))
-    return ENABLED and not (words & PERSONAL) and len(keywords(question)) >= 1
+    return bool(words & PERSONAL)
+
+
+def should_research(question):
+    return ENABLED and not is_personal(question) and len(keywords(question)) >= 1
 
 
 def _get(url):

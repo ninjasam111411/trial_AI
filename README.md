@@ -96,6 +96,14 @@ Settings (optional): `NEURAL_UPDATES=0` turns updates off,
 `NEURAL_UPDATE_REPO` / `NEURAL_UPDATE_BRANCH` point at a different repo or
 branch. Copies made with `git clone` skip this (use `git pull`).
 
+## 📖 Offline encyclopedia
+
+**🧠 Brain & training → 📖 Offline encyclopedia → Download it** gets all of
+Simple English Wikipedia (about 250 MB) and builds a search index on your
+computer. After that, the 📖 Encyclopedia agent answers questions about almost
+anything straight from the articles, with no internet. That's real facts from a
+small download, instead of hoping a small neural network memorized them.
+
 ## Make it smarter (bigger model + real training data)
 
 **Easy way:** open **🧠 Brain & training → 🚀 Make Neural smarter** and pick
@@ -126,8 +134,8 @@ way.
 | Preset | Parameters | What you need | Training time (rough) |
 |---|---|---|---|
 | `tiny` | ~5M | any computer | minutes |
-| `small` | ~33M | any computer; GPU helps a lot | hours on CPU, under an hour on a GPU |
-| `medium` | ~110M | NVIDIA gaming GPU (8GB+) | several hours to a day |
+| `small` | ~34M (16 layers, deep and narrow) | Mac with an M chip, or a GPU | a few hours |
+| `medium` | ~119M (20 layers) | NVIDIA gaming GPU (8GB+) | overnight |
 | `large` | ~335M | strong GPU (12-16GB+) | days |
 | `xl` | ~1.3B | 24GB GPU | weeks |
 
@@ -208,6 +216,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `brain.py` | Neural, the main agent: spelling, calculator, files, agents, neural network |
 | `agents.py` | The subject agents and which topics each one owns |
 | `files.py` | Reading attached files and finding the right passage |
+| `encyclopedia.py` | The offline Wikipedia search |
 | `research.py` | Looking up unknown questions on Wikipedia and getting back to you |
 | `mcp_server.py`, `mcp_client.py` | Neural as an MCP server, and connecting other MCP servers |
 | `model.py` | The transformer (RoPE, SwiGLU, RMSNorm, KV cache) and size presets |

@@ -13,6 +13,7 @@ const SOURCES = {
   letters: "letter counter",
   code: "your code",
   tool: "tool result",
+  encyclopedia: "offline encyclopedia",
   learned: "learned from you",
   researched: "looked it up",
   researching: "researching",
@@ -699,14 +700,29 @@ $("#fresh").onclick = () => startTraining(true);
 
 // ---------- 🚀 make Neural smarter ----------
 const BIG = {
-  small: { name: "Smarter", params: "33M", time: { "mac-gpu": "about 1-3 hours", gpu: "about 1-2 hours", cpu: "about 8-16 hours" },
-           disk: "about 1 GB" },
-  medium: { name: "Much smarter", params: "110M", time: { "mac-gpu": "about 8-16 hours (overnight)", gpu: "about 4-8 hours",
-            cpu: "several days (not recommended)" }, disk: "about 3 GB" },
-  large: { name: "Biggest", params: "335M", time: { "mac-gpu": "several days", gpu: "1-3 days on a strong graphics card (12 GB+)",
-           cpu: "weeks (not recommended)" }, disk: "about 8 GB" },
+  small: { name: "Smarter", params: "34M", time: { "mac-gpu": "about 4-8 hours", gpu: "about 2-4 hours",
+           cpu: "1-2 days" }, disk: "about 4 GB" },
+  medium: { name: "Much smarter", params: "119M", time: { "mac-gpu": "2-4 days", gpu: "about 8-16 hours (overnight)",
+            cpu: "not recommended (weeks)" }, disk: "about 10 GB" },
+  large: { name: "Biggest", params: "335M", time: { "mac-gpu": "a week or more", gpu: "2-4 days on a strong graphics card (12 GB+)",
+           cpu: "not recommended" }, disk: "about 25 GB" },
 };
+function renderEncyclopedia(s) {
+  const n = s.encyclopedia_articles || 0;
+  $("#ency-info").textContent = n
+    ? `${n.toLocaleString()} Wikipedia articles on this computer. Neural answers from them offline (📖 Encyclopedia agent).`
+    : "Download all of Simple English Wikipedia (about 250 MB) so Neural can answer about almost anything, even offline. Takes a few minutes.";
+  $("#ency-get").textContent = n ? "Update it" : "Download it";
+  $("#ency-get").disabled = s.training.running;
+}
+$("#ency-get").onclick = async () => {
+  try { await api("/api/encyclopedia", { method: "POST" }); toast("📖 Downloading the encyclopedia...", "good"); }
+  catch (err) { return alert(err.message); }
+  refreshStats();
+};
+
 function renderBig(s) {
+  renderEncyclopedia(s);
   const t = s.training, box = $("#big-plans"), status = $("#big-status");
   const now = s.model ? `${(s.model.params / 1e6).toFixed(1)}M` : "none yet";
   box.innerHTML = "";
