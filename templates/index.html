@@ -61,7 +61,24 @@
     <form id="composer">
       <div id="attached" class="attached" hidden></div>
       <div class="input-wrap">
-        <button type="button" id="attach-btn" class="round-btn" title="Attach a file (text, PDF, Word, code)" aria-label="Attach a file">＋</button>
+        <button type="button" id="plus-btn" class="round-btn" title="Add files, agents, research and more" aria-label="More options" aria-haspopup="menu">＋</button>
+        <div id="plus-menu" class="plus-menu" role="menu" hidden>
+          <button type="button" class="pm-item" id="pm-upload" role="menuitem">
+            <span class="pm-icon">📎</span><span class="pm-label">Upload or add files</span><span class="pm-key" id="pm-upload-key">⌘U</span>
+          </button>
+          <div class="pm-sep"></div>
+          <button type="button" class="pm-item" id="pm-agents" role="menuitem" aria-haspopup="menu">
+            <span class="pm-icon">🫧</span><span class="pm-label">Agents</span><span class="pm-key">›</span>
+          </button>
+          <button type="button" class="pm-item" id="pm-style" role="menuitem" aria-haspopup="menu">
+            <span class="pm-icon">🎨</span><span class="pm-label">Style</span><span class="pm-key">›</span>
+          </button>
+          <div class="pm-sep"></div>
+          <button type="button" class="pm-item" id="pm-research" role="menuitem">
+            <span class="pm-icon">🔎</span><span class="pm-label">Research</span><span class="pm-key" id="pm-research-on"></span>
+          </button>
+          <div id="pm-sub" class="plus-menu pm-sub" role="menu" hidden></div>
+        </div>
         <input type="file" id="attach-input" hidden
                accept=".txt,.md,.pdf,.docx,.csv,.json,.py,.js,.ts,.html,.css,.lua,.luau,.xml,.log,.yml,.yaml,.java,.c,.cpp,.cs,.sql">
         <div class="input-col">

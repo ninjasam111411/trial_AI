@@ -129,7 +129,17 @@ def chat():
     # For real questions, a lookup beats a guess from the small neural network.
     unsure = result["source"] == "fallback" or \
         (result["source"] == "neural" and research.is_question(message))
-    if unsure and data.get("research", True) is not False and research.should_research(message):
+    forced = data.get("research") == "force"  # ➕ > Research: always look it up
+    if forced and research.should_research(message):
+        knew = result["source"] == "knowledge"
+        result["researching"] = researcher.add(g.uid, cid, result["corrected"] or message,
+                                               teach=not knew)
+        result["answer"] = (("Here's what I already know: " + result["answer"] + "\n\n") if knew else "") + \
+            "🔎 I'm researching that now and I'll post what I find right here!"
+        result.update(source="researching", agent="neural" if not knew else result["agent"])
+    elif forced:
+        result["answer"] += "\n\n(I didn't look that up online because it sounds personal.)"
+    elif unsure and data.get("research", True) is not False and research.should_research(message):
         result["researching"] = researcher.add(g.uid, cid, result["corrected"] or message)
         result.update(source="fallback", agent="neural")
         result["answer"] = ("I don't know that one yet, but I'm looking it up now and I'll get back "
@@ -153,7 +163,8 @@ def research_done(job):
     if job["status"] == "found":
         answer = f"{job['summary']} (From Wikipedia: {job['title']})"
         text = f"🔎 I looked it up! You asked \"{q}\":\n\n{answer}"
-        brain.teach(q, answer)  # next time it just knows
+        if job.get("teach", True):
+            brain.teach(q, answer)  # next time it just knows
     elif job["status"] == "not_found":
         text = (f"🔎 I looked up \"{q}\" but couldn't find a good answer. "
                 "If you know it, tell me and I'll remember it!")
