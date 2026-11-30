@@ -11,6 +11,7 @@ const SOURCES = {
   calculator: "calculator",
   spelling: "spelling",
   learned: "learned from you",
+  researched: "looked it up",
   fallback: "doesn't know yet",
 };
 
@@ -453,6 +454,7 @@ async function sendMessage(text) {
     const data = await api("/api/chat", {
       method: "POST",
       body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent,
+                             research: store.get("neural-research") !== "off",
                              style: store.get("neural-style") === "plain" ? "plain" : "casual" }),
     });
     await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
@@ -461,6 +463,7 @@ async function sendMessage(text) {
     addBot(data.answer, data.source, data.id, text, null, true,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file });
     pulseAgents(data.agent, data.consulted);
+    if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
     if (!currentId) { currentId = data.conversation_id; }
     loadChatList().then(() => {
       const active = document.querySelector(".chat-item.active span");
@@ -1006,7 +1009,32 @@ $("#read-aloud").onchange = (e) => {
   if (!e.target.checked) speechSynthesis?.cancel();
 };
 
+// ---------- 🔎 looking things up ----------
+let researchTimer = null;
+async function pollResearch(soon = false) {
+  clearTimeout(researchTimer);
+  if (soon) { researchTimer = setTimeout(() => pollResearch(), 3000); return; }
+  let r;
+  try { r = await api("/api/research"); } catch { r = { pending: [], finished: [] }; }
+  for (const job of r.finished) {
+    if (job.cid === currentId) {
+      addBot(job.message, "researched", job.entry_id, job.question, null, true, { agent: "memory" });
+    }
+    toast(job.status === "found" ? `🔎 I found out about "${job.question}"!` : `🔎 Finished looking up "${job.question}"`,
+          job.status === "found" ? "good" : "");
+    loadChatList();
+  }
+  // Check often while something is being looked up, otherwise once a minute.
+  researchTimer = setTimeout(pollResearch, r.pending.length ? 4000 : 60000);
+}
+$("#research").checked = store.get("neural-research") !== "off";
+$("#research").onchange = (e) => {
+  store.set("neural-research", e.target.checked ? "on" : "off");
+  toast(e.target.checked ? "I'll look things up when I don't know" : "Looking things up is off");
+};
+
 // ---------- start ----------
+pollResearch();
 makeOrb($("#hero-orb"), "working", 96);
 loadChatList();
 loadAgents();

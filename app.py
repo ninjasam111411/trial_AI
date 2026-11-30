@@ -24,6 +24,7 @@ from flask import Flask, Response, g, jsonify, render_template, request
 
 import files
 import memory
+import research
 import updater
 from agents import AGENTS
 from brain import Brain
@@ -124,6 +125,16 @@ def chat():
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
     result = brain.respond(message, memory.history(cid, 6), style=style, agent=agent, files=docs)
+    # Doesn't know? Look it up in the background and get back to them.
+    # For real questions, a lookup beats a guess from the small neural network.
+    unsure = result["source"] == "fallback" or \
+        (result["source"] == "neural" and research.is_question(message))
+    if unsure and data.get("research", True) is not False and research.should_research(message):
+        result["researching"] = researcher.add(g.uid, cid, result["corrected"] or message)
+        result.update(source="fallback", agent="neural")
+        result["answer"] = ("I don't know that one yet, but I'm looking it up now and I'll get back "
+                            "to you right here! If you already know the answer, tell me and I'll "
+                            "remember it.")
     entry_id = brain.chat_log.add(cid, message, result["answer"],
                                   result["source"], result["corrected"])
 
@@ -133,6 +144,38 @@ def chat():
                        options=result.get("options"), file=result.get("file"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+# ---- Looking things up ---------------------------------------------------
+def research_done(job):
+    """A background lookup finished: answer in the chat and remember it."""
+    q = job["question"]
+    if job["status"] == "found":
+        answer = f"{job['summary']} (From Wikipedia: {job['title']})"
+        text = f"🔎 I looked it up! You asked \"{q}\":\n\n{answer}"
+        brain.teach(q, answer)  # next time it just knows
+    elif job["status"] == "not_found":
+        text = (f"🔎 I looked up \"{q}\" but couldn't find a good answer. "
+                "If you know it, tell me and I'll remember it!")
+    else:
+        text = f"I couldn't get online to look up \"{q}\" for a few days, so I stopped trying."
+    job["message"] = text
+    job["entry_id"] = brain.chat_log.add(job["cid"], q, text, "researched", None)
+    memory.add_message(job["cid"], "Bot", text, source="researched", agent="memory",
+                       id=job["entry_id"], rating=None)
+
+
+researcher = research.Researcher(research_done)
+
+
+@app.get("/api/research")
+def research_status():
+    pending, finished = researcher.for_owner(g.uid)
+    return jsonify({
+        "pending": [{"id": j["id"], "question": j["question"], "cid": j["cid"]} for j in pending],
+        "finished": [{k: j.get(k) for k in ("id", "question", "cid", "message", "entry_id", "status")}
+                     for j in finished],
+    })
 
 
 @app.post("/api/attach")
