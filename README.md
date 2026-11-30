@@ -35,6 +35,12 @@ downloaded model. It comes with a chat app that runs in your browser and
 - **🎤 Talk to text** (Chrome or Edge; that part needs internet) and **🔊 read
   aloud** (your computer's built-in voice; works offline). Turn on "Read
   answers out loud" in the Brain panel to hear every answer.
+- **🔎 Looks things up:** when Neural doesn't know the answer to a question,
+  it says so, searches Wikipedia in the background, and gets back to you in
+  the same chat a few seconds later. It also remembers the answer, so next
+  time it just knows. Offline? The question waits and is looked up once you're
+  online again. Personal questions ("what's my dog's name") are never sent
+  anywhere. Turn it off in the Brain panel ("Look things up when I don't know").
 - **Code and files:** code shows with colors and **Copy** / **Save file**
   buttons. Say "save that as a file" to download the last code as a file.
 
@@ -178,6 +184,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `brain.py` | Neural, the main agent: spelling, calculator, files, agents, neural network |
 | `agents.py` | The subject agents and which topics each one owns |
 | `files.py` | Reading attached files and finding the right passage |
+| `research.py` | Looking up unknown questions on Wikipedia and getting back to you |
 | `model.py` | The transformer (RoPE, SwiGLU, RMSNorm, KV cache) and size presets |
 | `tokenizer.py` | Neural's own byte-level BPE tokenizer |
 | `train.py` | Pretraining and chat training (`--resume` keeps learning) |
