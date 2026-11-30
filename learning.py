@@ -103,7 +103,7 @@ class Speller:
         return set(deletes + swaps + replaces + inserts)
 
     def correct_word(self, word):
-        if len(word) < 3 or self.known(word):
+        if len(word) < 3 or self.known(word) or word.startswith("'"):
             return word
         # 1. A misspelling it has seen before.
         if word in self.typos:
@@ -124,6 +124,10 @@ class Speller:
             lower = original.lower()
             if lower not in SLANG and any(c.isdigit() for c in lower):
                 return original  # leave numbers alone
+            # Letters talked about as letters ("r's", "a's", "x's") or any short
+            # word with an apostrophe: leave them exactly as typed.
+            if "'" in lower and len(lower.replace("'s", "").replace("'", "")) <= 2:
+                return original
             fixed = SLANG.get(lower) or self.correct_word(lower)
             if fixed == lower:
                 return original

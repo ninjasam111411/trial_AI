@@ -85,6 +85,15 @@ branch. Copies made with `git clone` skip this (use `git pull`).
 
 ## Make it smarter (bigger model + real training data)
 
+**Easy way:** open **🧠 Brain & training → 🚀 Make Neural smarter** and pick
+**Smarter (33M parameters)** or **Much smarter (110M)**. Neural downloads the
+training text, learns English, learns to chat, then switches to the new model
+(the old one is kept as `saved/chatbot_previous.pt`). Keep chatting while it
+trains; if you close Neural, press the button again and it continues where it
+stopped.
+
+**By hand** (same steps):
+
 The tiny starter model only learns from Neural's own Q&A, so it's good at those
 and weak at everything else. To get a model that writes real sentences:
 

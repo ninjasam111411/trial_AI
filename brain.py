@@ -79,6 +79,50 @@ def calculate(message):
     return f"{expr} = {value}"
 
 
+# ---- 1b. Letter tools (exact answers about spelling) ----------------------
+_LETTER = r"(?:the\s+letter\s+)?['\"]?([a-z])['\"]?(?:'s|s)?"
+_WORD = r"(?:the\s+word\s+)?['\"]?([a-z][a-z'-]*)['\"]?"
+COUNT_LETTER_RE = re.compile(rf"how\s+many\s+{_LETTER}\s+(?:are\s+|is\s+)?(?:there\s+)?in\s+{_WORD}", re.I)
+COUNT_TIMES_RE = re.compile(rf"how\s+many\s+times\s+(?:does|is)\s+{_LETTER}\s+(?:appear|show up|used)?\s*in\s+{_WORD}", re.I)
+COUNT_ALL_RE = re.compile(rf"how\s+many\s+(letters|vowels|consonants)\s+(?:are\s+)?(?:there\s+)?(?:in|does)\s+{_WORD}", re.I)
+REVERSE_RE = re.compile(rf"(?:spell|write|say)\s+{_WORD}\s+backwards?|reverse\s+(?:the\s+word\s+)?{_WORD}", re.I)
+NTH_RE = re.compile(rf"what(?:'?s| is)\s+the\s+(first|last|second|third|fourth|fifth|\d+(?:st|nd|rd|th))\s+letter\s+(?:of|in)\s+{_WORD}", re.I)
+ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5}
+
+
+def letter_tools(message):
+    m = COUNT_LETTER_RE.search(message) or COUNT_TIMES_RE.search(message)
+    if m:
+        letter, word = m.group(1).lower(), m.group(2).strip("'-")
+        n = word.lower().count(letter)
+        marked = re.sub(f"({re.escape(letter)}+)", r"**\1**", word, flags=re.I)
+        noun = f"{letter}'s" if n != 1 else letter
+        if n == 0:
+            return f"There are no {letter}'s in \"{word}\"."
+        return f"There {'is' if n == 1 else 'are'} {n} {noun} in \"{word}\": {marked}"
+    m = COUNT_ALL_RE.search(message)
+    if m:
+        kind, word = m.group(1).lower(), m.group(2).strip("'-")
+        letters = [c for c in word.lower() if c.isalpha()]
+        if kind == "letters":
+            return f"\"{word}\" has {len(letters)} letters: {'-'.join(c.upper() for c in letters)}."
+        vowels = [c for c in letters if c in "aeiou"]
+        picked = vowels if kind == "vowels" else [c for c in letters if c not in "aeiou"]
+        return f"\"{word}\" has {len(picked)} {kind}: {', '.join(picked) or 'none'}."
+    m = REVERSE_RE.search(message)
+    if m:
+        word = (m.group(1) or m.group(2)).strip("'-")
+        return f"\"{word}\" backwards is \"{word[::-1]}\"."
+    m = NTH_RE.search(message)
+    if m:
+        which, word = m.group(1).lower(), m.group(2).strip("'-")
+        n = len(word) if which == "last" else ORDINALS.get(which) or int(re.sub(r"\D", "", which))
+        if 1 <= n <= len(word):
+            return f"The {which} letter of \"{word}\" is \"{word[n - 1]}\"."
+        return f"\"{word}\" only has {len(word)} letters."
+    return None
+
+
 # ---- 2. Knowledge base ---------------------------------------------------
 def _normalize(text):
     text = text.lower().replace("what's", "what is").replace("i'm", "i am")
@@ -322,6 +366,11 @@ class Brain:
                 return done(f"It's spelled {right}: {'-'.join(right.upper())}.", "spelling", "english")
             return done(f"I don't know the word \"{word}\" yet.", "spelling", "english")
 
+        if agent in (None, "english"):
+            answer = letter_tools(message)
+            if answer:
+                return done(answer, "letters", "english")
+
         if agent in (None, "math"):
             answer = calculate(message)
             if answer:
@@ -384,7 +433,8 @@ class Brain:
             too_thin = len(content.split()) < 4
             # The question didn't match that fact, so a pasted-in memorized
             # fact is almost certainly the wrong answer. Admit it instead.
-            if guess and not too_thin and not any(f in g for f in self.known_facts):
+            if guess and not too_thin and not any(f in g for f in self.known_facts) \
+                    and not self.garbled_fact(g):
                 return done(guess, "neural", "neural")
 
         if agent and agent not in ("neural",):
@@ -397,6 +447,21 @@ class Brain:
         else:
             answer = f"Hmm, I don't know that one yet. If you know the answer, {TEACH_INVITE} it!"
         return done(answer, "fallback", "neural")
+
+    def garbled_fact(self, text):
+        """True if text looks like a known fact with pieces swapped, like
+        "the capital of Scotland is Riyadh" (Scotland's and Saudi Arabia's
+        facts mixed together). A small model does this a lot."""
+        for opener in OPENERS:
+            text = text.replace(_normalize(opener), " ")
+        text = " ".join(text.split())
+        if len(text) < 15:
+            return False
+        for fact in self.known_facts:
+            sm = difflib.SequenceMatcher(None, text, fact)
+            if sm.real_quick_ratio() >= 0.6 and sm.quick_ratio() >= 0.6 and sm.ratio() >= 0.6:
+                return True
+        return False
 
     def code_to_file(self, history):
         """Turn the last code block in the chat into a downloadable file."""

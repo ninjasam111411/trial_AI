@@ -10,6 +10,7 @@ const SOURCES = {
   neural: "neural net",
   calculator: "calculator",
   spelling: "spelling",
+  letters: "letter counter",
   learned: "learned from you",
   researched: "looked it up",
   researching: "researching",
@@ -553,6 +554,7 @@ async function refreshStats() {
   $("#retrain").textContent = s.model_ready ? "Retrain with what I've learned" : "Train the neural network";
   $("#fresh-box").hidden = !s.model_ready;
 
+  renderBig(s);
   const t = s.training;
   const status = $("#model-status");
   status.className = "status " + (t.running ? "busy" : s.model_ready ? "ready" : "");
@@ -595,6 +597,48 @@ async function startTraining(fresh) {
 }
 $("#retrain").onclick = () => startTraining(false);
 $("#fresh").onclick = () => startTraining(true);
+
+// ---------- 🚀 make Neural smarter ----------
+const BIG = {
+  small: { name: "Smarter", params: "33M", time: { "mac-gpu": "about 1-3 hours", gpu: "about 1-2 hours", cpu: "about 8-16 hours" },
+           disk: "about 1 GB" },
+  medium: { name: "Much smarter", params: "110M", time: { "mac-gpu": "about 8-16 hours (overnight)", gpu: "about 4-8 hours",
+            cpu: "several days (not recommended)" }, disk: "about 3 GB" },
+};
+function renderBig(s) {
+  const t = s.training, box = $("#big-plans"), status = $("#big-status");
+  const now = s.model ? `${(s.model.params / 1e6).toFixed(1)}M` : "none yet";
+  box.innerHTML = "";
+  for (const [id, p] of Object.entries(BIG)) {
+    const card = el("div", "big-card");
+    card.append(el("b", "", `${p.name} · ${p.params} parameters`));
+    card.append(el("div", "muted small", `Now: ${now}. Takes ${p.time[s.device] || p.time.cpu} on this computer. Uses ${p.disk}.`));
+    const go = el("button", id === "small" ? "primary" : "ghost",
+                  s.big_in_progress && !t.running ? "Continue" : "Start");
+    go.disabled = t.running;
+    go.onclick = async () => {
+      if (!s.big_in_progress && !confirm(`Train a ${p.params}-parameter model? It takes ${p.time[s.device] || p.time.cpu}. ` +
+          "Keep Neural open (you can keep chatting), and your computer awake.")) return;
+      try { await api("/api/train-big", { method: "POST", body: JSON.stringify({ plan: id }) }); }
+      catch (err) { return alert(err.message); }
+      toast("🚀 Training a smarter Neural...", "good");
+      refreshStats();
+    };
+    card.append(go);
+    box.append(card);
+  }
+  status.hidden = !t.big || (!t.running && !t.error);
+  if (t.big) {
+    status.innerHTML = "";
+    status.append(el("b", "", `${BIG[t.big].name}: step ${t.step_num || 1} of ${t.step_count || 4}, ${t.stage}`));
+    status.append(el("div", "muted small", t.error ? "Stopped: " + t.error : (t.log.at(-1) || "")));
+    if (t.running) {
+      const pause = el("button", "link", "Pause (continue later)");
+      pause.onclick = async () => { await api("/api/train-stop", { method: "POST" }); refreshStats(); };
+      status.append(pause);
+    }
+  }
+}
 
 // ---------- updates from GitHub ----------
 const updateBar = $("#update-bar");
