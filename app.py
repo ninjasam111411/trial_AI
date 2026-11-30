@@ -28,7 +28,7 @@ import research
 import updater
 from agents import AGENTS
 from brain import Brain
-from config import BASE_DIR, MODEL_FILE, TRAIN_INFO_FILE
+from config import BASE_DIR, MODEL_FILE, PRETRAIN_DIR, SAVE_DIR, TRAIN_INFO_FILE
 from learning import Speller, _read_json
 
 app = Flask(__name__)
@@ -249,19 +249,11 @@ training = {"running": False, "stage": "", "progress": 0, "log": [], "error": No
 FRESH_STEPS = {"tiny": 800, "small": 3000, "medium": 5000}
 
 
-def run_training(fresh, preset):
-    py = sys.executable
-    cmds = [[py, "-u", "build_dataset.py"],
-            [py, "-u", "train.py", "--eval-every", "100"]]
-    if fresh:
-        cmds[1] += ["--preset", preset, "--steps", str(FRESH_STEPS[preset]), "--dropout", "0.1"]
-    else:
-        # Keep learning from where it left off, gently, so it doesn't forget.
-        cmds[1] += ["--resume", "--steps", "400", "--lr", "3e-4"]
-
+def run_steps(steps, finish=None):
+    """Run a list of (label, command) steps in the background, with progress."""
     try:
-        for i, cmd in enumerate(cmds):
-            training["stage"] = "Building dataset" if i == 0 else "Training"
+        for i, (label, cmd) in enumerate(steps):
+            training.update(stage=label, step_num=i + 1, step_count=len(steps), progress=0)
             proc = subprocess.Popen(cmd, cwd=BASE_DIR, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, text=True, bufsize=1,
                                     encoding="utf-8", errors="replace")
@@ -269,16 +261,18 @@ def run_training(fresh, preset):
             for line in proc.stdout:
                 line = line.strip()
                 training["log"] = (training["log"] + [line])[-8:]
-                m = re.match(r"Step (\d+)/(\d+)", line)
+                m = re.match(r"Step (\d+)/(\d+)", line) or re.search(r"(\d+) / (\d+) MB", line)
                 if m:
-                    training["progress"] = int(m.group(1)) / int(m.group(2))
-                if "(saved)" in line and brain.neural is None:
+                    training["progress"] = min(1.0, int(m.group(1)) / max(1, int(m.group(2))))
+                if "(saved)" in line and brain.neural is None and not training.get("big"):
                     brain.reload_model()  # chat with it while it keeps training
             if training.get("stopping"):
-                break
+                return
             if proc.wait() != 0:
                 last = training["log"][-1] if training["log"] else ""
-                raise RuntimeError(f"{cmd[2]} failed: {last}")
+                raise RuntimeError(f"{label} failed: {last}")
+        if finish:
+            finish()
         brain.speller = Speller()  # pick up newly learned words
         brain.reload_model()
         training["stage"] = "Done"
@@ -290,6 +284,96 @@ def run_training(fresh, preset):
         training.pop("proc", None)
 
 
+def run_training(fresh, preset):
+    py = sys.executable
+    train = [py, "-u", "train.py", "--eval-every", "100"]
+    if fresh:
+        train += ["--preset", preset, "--steps", str(FRESH_STEPS[preset]), "--dropout", "0.1"]
+    else:
+        # Keep learning from where it left off, gently, so it doesn't forget.
+        train += ["--resume", "--steps", "400", "--lr", "3e-4"]
+    run_steps([("Building dataset", [py, "-u", "build_dataset.py"]), ("Training", train)])
+
+
+# ---- Make Neural smarter: a much bigger model, trained on real text ---------
+BIG_PLANS = {
+    "small": dict(name="Smarter", preset="small", stories_mb=200, wiki_mb=200,
+                  pretrain_steps=12000, chat_steps=3000, batch=16, accum=1),
+    "medium": dict(name="Much smarter", preset="medium", stories_mb=600, wiki_mb=600,
+                   pretrain_steps=30000, chat_steps=4000, batch=8, accum=2),
+}
+NEXT_PRETRAIN = SAVE_DIR / "next_pretrain.pt"
+NEXT_MODEL = SAVE_DIR / "next_model.pt"
+
+
+def pretrain_mb():
+    return sum(f.stat().st_size for f in PRETRAIN_DIR.glob("*.txt")) / 1e6
+
+
+def run_big(plan_id):
+    plan, py = BIG_PLANS[plan_id], sys.executable
+    steps = []
+    if pretrain_mb() < 0.8 * (plan["stories_mb"] + plan["wiki_mb"]):
+        steps.append(("Downloading training text", [py, "-u", "download_data.py",
+                      "--stories-mb", str(plan["stories_mb"]), "--wiki-mb", str(plan["wiki_mb"])]))
+    steps += [
+        ("Learning English (the long part)", [py, "-u", "train.py", "--stage", "pretrain",
+         "--preset", plan["preset"], "--steps", str(plan["pretrain_steps"]),
+         "--batch-size", str(plan["batch"]), "--grad-accum", str(plan["accum"]),
+         "--eval-every", "250", "--continue-run", "--out", str(NEXT_PRETRAIN)]),
+        ("Building chat data", [py, "-u", "build_dataset.py"]),
+        ("Learning to chat", [py, "-u", "train.py", "--stage", "chat", "--init", str(NEXT_PRETRAIN),
+         "--steps", str(plan["chat_steps"]), "--lr", "3e-4", "--batch-size", str(plan["batch"]),
+         "--eval-every", "200", "--continue-run", "--out", str(NEXT_MODEL)]),
+    ]
+
+    def swap_in():
+        # Keep the old model as a backup, then switch to the new one.
+        if MODEL_FILE.exists():
+            os.replace(MODEL_FILE, SAVE_DIR / "chatbot_previous.pt")
+        os.replace(NEXT_MODEL, MODEL_FILE)
+        if NEXT_PRETRAIN.exists():  # keep the English-trained base for later
+            os.replace(NEXT_PRETRAIN, SAVE_DIR / "pretrained_base.pt")
+
+    run_steps(steps, finish=swap_in)
+
+
+def device_name():
+    try:
+        import torch
+        if torch.cuda.is_available():
+            return "gpu"
+        if torch.backends.mps.is_available():
+            return "mac-gpu"
+    except Exception:  # noqa: BLE001
+        pass
+    return "cpu"
+
+
+@app.post("/api/train-big")
+def train_big():
+    if not is_admin():
+        return jsonify({"error": "Admin password needed to train."}), 403
+    if training["running"]:
+        return jsonify({"error": "Already training."}), 409
+    plan = (request.get_json(silent=True) or {}).get("plan")
+    if plan not in BIG_PLANS:
+        return jsonify({"error": "Pick small or medium."}), 400
+    training.update(running=True, stage="Starting", progress=0, log=[], error=None,
+                    stopping=False, big=plan)
+    threading.Thread(target=run_big, args=(plan,), daemon=True).start()
+    return jsonify({"ok": True})
+
+
+@app.post("/api/train-stop")
+def train_stop():
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    stop_training()
+    training.update(stage="Paused - press the button again to continue", running=False)
+    return jsonify({"ok": True})
+
+
 @app.post("/api/retrain")
 def retrain():
     if not is_admin():
@@ -299,7 +383,8 @@ def retrain():
     body = request.get_json(silent=True) or {}
     fresh = brain.neural is None or bool(body.get("fresh"))
     preset = body.get("preset") if body.get("preset") in FRESH_STEPS else "tiny"
-    training.update(running=True, stage="Starting", progress=0, log=[], error=None, stopping=False)
+    training.update(running=True, stage="Starting", progress=0, log=[], error=None, stopping=False,
+                    big=None)
     threading.Thread(target=run_training, args=(fresh, preset), daemon=True).start()
     return jsonify({"ok": True, "fresh": fresh, "preset": preset})
 
@@ -310,6 +395,8 @@ def stats():
         **brain.stats(),
         "last_training": _read_json(TRAIN_INFO_FILE, None),
         "training": {k: v for k, v in training.items() if k != "proc"},
+        "device": device_name(),
+        "big_in_progress": NEXT_PRETRAIN.exists() or NEXT_MODEL.exists(),
         "admin_required": bool(ADMIN_KEY),
     })
 

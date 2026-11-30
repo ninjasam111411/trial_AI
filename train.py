@@ -50,6 +50,9 @@ p.add_argument("--lr", type=float, default=1e-3)
 p.add_argument("--dropout", type=float, default=0.0)
 p.add_argument("--eval-every", type=int, default=200)
 p.add_argument("--resume", action="store_true", help="keep training the saved model")
+p.add_argument("--init", help="start from this saved model's weights (e.g. a pretrained one)")
+p.add_argument("--continue-run", action="store_true",
+               help="if --out holds an unfinished run of this same job, pick up where it stopped")
 p.add_argument("--new-tokenizer", action="store_true", help="retrain the tokenizer (fresh models only)")
 p.add_argument("--compile", action="store_true", help="torch.compile for speed (Linux + GPU)")
 p.add_argument("--out", default=str(MODEL_FILE))
@@ -95,10 +98,20 @@ def tokenizer_corpus():
 
 # ---- Model config + tokenizer --------------------------------------------
 checkpoint = None
-if args.resume:
-    if not Path(args.out).exists():
-        sys.exit(f"--resume: no saved model at {args.out}. Train one first.")
-    checkpoint = torch.load(args.out, map_location="cpu", weights_only=False)
+start_step, best = 0, float("inf")
+run_id = {"stage": args.stage, "steps": args.steps}
+if args.continue_run and Path(args.out).exists():
+    previous = torch.load(args.out, map_location="cpu", weights_only=False)
+    if previous.get("run") == run_id and previous.get("step", 0) < args.steps:
+        checkpoint = previous
+        start_step, best = previous["step"] + 1, previous.get("val_loss", float("inf"))
+        print(f"Continuing where it stopped: step {previous['step']}/{args.steps}", flush=True)
+if checkpoint is None and (args.resume or args.init):
+    source = args.init or args.out
+    if not Path(source).exists():
+        sys.exit(f"No saved model at {source}. Train one first.")
+    checkpoint = torch.load(source, map_location="cpu", weights_only=False)
+if checkpoint is not None:
     if checkpoint.get("format") != 2:
         sys.exit("The saved model is the old letter-by-letter kind. Train a new one (no --resume).")
     config = checkpoint["config"]
@@ -118,7 +131,8 @@ else:
                   heads=preset["heads"], context=preset["context"])
 
 # ---- Data ----------------------------------------------------------------
-tok_hash = hashlib.md5(TOKENIZER_FILE.read_bytes()).hexdigest()[:8]
+TOKENIZER_JSON = TOKENIZER_FILE.read_text(encoding="utf-8")  # kept with the model when saving
+tok_hash = hashlib.md5(TOKENIZER_JSON.encode("utf-8")).hexdigest()[:8]
 
 
 def load_chat():
@@ -250,13 +264,17 @@ def evaluate(iters=20):
     return out
 
 
-def save(val_loss):
+def save(val_loss, step):
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     tmp = Path(args.out).with_suffix(".tmp")
+    extra = {"run": run_id, "step": step}
+    if args.continue_run:
+        extra["optimizer"] = optimizer.state_dict()  # so a long run can pick up where it stopped
     torch.save({
+        **extra,
         "model": model.state_dict(),
         "config": config,
-        "tokenizer": TOKENIZER_FILE.read_text(encoding="utf-8"),
+        "tokenizer": TOKENIZER_JSON,
         "params": n_params,
         "stage": args.stage,
         "val_loss": val_loss,
@@ -266,12 +284,13 @@ def save(val_loss):
 
 
 # ---- Training loop -------------------------------------------------------
-best = float("inf")
+if start_step and checkpoint.get("optimizer"):
+    optimizer.load_state_dict(checkpoint["optimizer"])
 start = time.time()
 quiet = not sys.stdout.isatty()
 model.train()
 
-for step in range(args.steps + 1):
+for step in range(start_step, args.steps + 1):
     for g in optimizer.param_groups:
         g["lr"] = lr_at(step)
 
@@ -280,9 +299,9 @@ for step in range(args.steps + 1):
         saved = losses["val"] < best
         if saved:
             best = losses["val"]
-            save(best)
+            save(best, step)
         elapsed = time.time() - start
-        eta = elapsed / max(step, 1) * (args.steps - step)
+        eta = elapsed / max(step - start_step, 1) * (args.steps - step)
         log(f"Step {step}/{args.steps} | train {losses['train']:.3f} | val {losses['val']:.3f} | "
             f"{elapsed / 60:.1f}m elapsed, ~{eta / 60:.0f}m left{'  (saved)' if saved else ''}")
     if step == args.steps:
