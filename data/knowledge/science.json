@@ -296,6 +296,17 @@
    "responses": [
     "Scientists aren't completely sure. Yawning may help cool the brain, and we often yawn when we see others yawn because we're social creatures."
    ]
+  },
+  {
+   "tag": "clouds_white",
+   "patterns": [
+    "Why are clouds white?",
+    "Why are clouds gray?",
+    "Why do clouds turn dark before rain?"
+   ],
+   "responses": [
+    "Clouds are white because their water droplets scatter all colors of sunlight about equally, and all the colors together look white. Rain clouds look gray because they're so thick that less light gets through."
+   ]
   }
  ]
 }
