@@ -46,7 +46,7 @@ MANIFEST_FILE = SAVE_DIR / "update_manifest.json"
 BACKUP_DIR = SAVE_DIR / "backups"
 NEVER_TOUCH = ("saved/", "data/pretrain/", "data/chats/", ".venv/", ".git/", "__pycache__/")
 GENERATED = {"data/training.txt"}  # rebuilt locally by build_dataset.py
-LAUNCHER_FILES = ("start.bat", "start.sh")  # written last (they may be running)
+LAUNCHER_FILES = ("start.bat", "start.sh", "start.command")  # written last (they may be running)
 
 BOOT_ID = uuid.uuid4().hex  # changes on every start, so the page can see a restart
 _lock = threading.Lock()
@@ -220,7 +220,7 @@ def _apply(restart_fn):
             tmp = dest.with_name(dest.name + ".new")
             tmp.write_bytes(files[path])
             os.replace(tmp, dest)
-            if path.endswith(".sh"):
+            if path.endswith((".sh", ".command")):
                 dest.chmod(0o755)
         for path in _pending["deleted"]:
             (BASE_DIR / path).unlink(missing_ok=True)
