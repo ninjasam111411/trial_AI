@@ -1,0 +1,254 @@
+{
+ "intents": [
+  {
+   "tag": "coding_py_hello",
+   "patterns": [
+    "How do I make a Python program?",
+    "Write a Python program",
+    "First Python program"
+   ],
+   "responses": [
+    "Here's a tiny Python program. Press ▶ Run to try it:\n```python\nname = \"Neural\"\nprint(f\"Hello, {name}!\")\nfor i in range(3):\n    print(\"Counting:\", i + 1)\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_guess",
+   "patterns": [
+    "Make a number guessing game in Python",
+    "Python guessing game"
+   ],
+   "responses": [
+    "A guessing game (it guesses for itself so it can run here):\n```python\nimport random\nsecret = random.randint(1, 20)\nlow, high, tries = 1, 20, 0\nwhile True:\n    guess = (low + high) // 2\n    tries += 1\n    print(\"Guess:\", guess)\n    if guess == secret:\n        print(f\"Got it in {tries} tries!\")\n        break\n    elif guess < secret:\n        low = guess + 1\n    else:\n        high = guess - 1\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_file",
+   "patterns": [
+    "How do I read a file in Python?",
+    "How do I write a file in Python?"
+   ],
+   "responses": [
+    "Writing and reading a text file:\n```python\nwith open(\"notes.txt\", \"w\") as f:\n    f.write(\"Hello from Python!\\n\")\n\nwith open(\"notes.txt\") as f:\n    print(f.read())\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_sort",
+   "patterns": [
+    "How do I sort a list in Python?"
+   ],
+   "responses": [
+    "Use sorted() for a new list or .sort() to change it in place:\n```python\nscores = [42, 7, 19, 88]\nprint(sorted(scores))\nprint(sorted(scores, reverse=True))\nnames = [\"zoe\", \"Amy\", \"bob\"]\nprint(sorted(names, key=str.lower))\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_class",
+   "patterns": [
+    "What is a class in Python?",
+    "How do I make a class?"
+   ],
+   "responses": [
+    "A class is a blueprint for objects:\n```python\nclass Dog:\n    def __init__(self, name):\n        self.name = name\n\n    def speak(self):\n        return f\"{self.name} says woof!\"\n\nmax = Dog(\"Max\")\nprint(max.speak())\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_try",
+   "patterns": [
+    "How do I handle errors in Python?",
+    "What is try except?"
+   ],
+   "responses": [
+    "Use try/except to catch errors:\n```python\ntry:\n    number = int(\"abc\")\nexcept ValueError:\n    print(\"That's not a number!\")\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_fizzbuzz",
+   "patterns": [
+    "Write FizzBuzz",
+    "What is FizzBuzz?"
+   ],
+   "responses": [
+    "FizzBuzz is a classic practice problem:\n```python\nfor n in range(1, 16):\n    if n % 15 == 0:\n        print(\"FizzBuzz\")\n    elif n % 3 == 0:\n        print(\"Fizz\")\n    elif n % 5 == 0:\n        print(\"Buzz\")\n    else:\n        print(n)\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_string",
+   "patterns": [
+    "How do I work with strings in Python?",
+    "Python string methods"
+   ],
+   "responses": [
+    "Handy string tricks:\n```python\ntext = \"hello world\"\nprint(text.upper())\nprint(text.title())\nprint(text.replace(\"world\", \"Neural\"))\nprint(text.split())\nprint(len(text))\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_dict_loop",
+   "patterns": [
+    "How do I loop through a dictionary?"
+   ],
+   "responses": [
+    "Use .items() to get keys and values:\n```python\nages = {\"Sam\": 12, \"Lee\": 14}\nfor name, age in ages.items():\n    print(name, \"is\", age)\n```"
+   ]
+  },
+  {
+   "tag": "coding_py_turtle",
+   "patterns": [
+    "How do I draw with Python?",
+    "What is Python turtle?"
+   ],
+   "responses": [
+    "Python's turtle module draws shapes (run this on your computer; it opens a window):\n```python\nimport turtle\nt = turtle.Turtle()\nfor _ in range(4):\n    t.forward(100)\n    t.left(90)\nturtle.done()\n```"
+   ]
+  },
+  {
+   "tag": "coding_js_hello",
+   "patterns": [
+    "How do I write JavaScript?",
+    "JavaScript example"
+   ],
+   "responses": [
+    "JavaScript basics. Press ▶ Run:\n```javascript\nconst fruits = [\"apple\", \"banana\", \"cherry\"];\nfruits.forEach((f, i) => console.log(i + 1, f));\nconsole.log(\"Total:\", fruits.length);\n```"
+   ]
+  },
+  {
+   "tag": "coding_js_function",
+   "patterns": [
+    "How do I make a function in JavaScript?",
+    "What is an arrow function?"
+   ],
+   "responses": [
+    "Two ways to write a function:\n```javascript\nfunction add(a, b) {\n  return a + b;\n}\nconst times = (a, b) => a * b;\nconsole.log(add(2, 3), times(4, 5));\n```"
+   ]
+  },
+  {
+   "tag": "coding_js_dom",
+   "patterns": [
+    "How do I change a web page with JavaScript?",
+    "What is the DOM?"
+   ],
+   "responses": [
+    "The DOM is the page's structure. JavaScript can change it. Press ▶ Preview:\n```html\n<button id=\"btn\">Click me</button>\n<p id=\"msg\"></p>\n<script>\n  let clicks = 0;\n  document.getElementById(\"btn\").onclick = () => {\n    clicks++;\n    document.getElementById(\"msg\").textContent = `Clicked ${clicks} times`;\n  };\n</script>\n```"
+   ]
+  },
+  {
+   "tag": "coding_html_page",
+   "patterns": [
+    "How do I make a website?",
+    "Make a simple web page",
+    "HTML example"
+   ],
+   "responses": [
+    "A simple web page. Press ▶ Preview, or save it as a .html file and open it:\n```html\n<!DOCTYPE html>\n<html>\n<head>\n  <title>My Page</title>\n  <style>\n    body { font-family: sans-serif; background: #f0f4ff; text-align: center; }\n    h1 { color: #6366f1; }\n  </style>\n</head>\n<body>\n  <h1>Hello, world!</h1>\n  <p>This is my first web page.</p>\n</body>\n</html>\n```"
+   ]
+  },
+  {
+   "tag": "coding_css_center",
+   "patterns": [
+    "How do I center something in CSS?"
+   ],
+   "responses": [
+    "Flexbox centers things easily:\n```html\n<div style=\"display:flex; justify-content:center; align-items:center; height:200px; background:#eef\">\n  <div style=\"padding:20px; background:#6366f1; color:white; border-radius:12px\">Centered!</div>\n</div>\n```"
+   ]
+  },
+  {
+   "tag": "coding_lua_part",
+   "patterns": [
+    "How do I make a part in Roblox?",
+    "Roblox script to create a part"
+   ],
+   "responses": [
+    "A Roblox script that creates a part (put it in a Script in ServerScriptService):\n```lua\nlocal part = Instance.new(\"Part\")\npart.Size = Vector3.new(4, 1, 4)\npart.Position = Vector3.new(0, 10, 0)\npart.BrickColor = BrickColor.new(\"Bright blue\")\npart.Anchored = true\npart.Parent = workspace\n```"
+   ]
+  },
+  {
+   "tag": "coding_lua_touch",
+   "patterns": [
+    "How do I make a kill brick in Roblox?",
+    "Roblox touched event"
+   ],
+   "responses": [
+    "A part that resets players who touch it (put this Script inside the part):\n```lua\nlocal part = script.Parent\npart.Touched:Connect(function(hit)\n    local humanoid = hit.Parent:FindFirstChild(\"Humanoid\")\n    if humanoid then\n        humanoid.Health = 0\n    end\nend)\n```"
+   ]
+  },
+  {
+   "tag": "coding_lua_leaderstats",
+   "patterns": [
+    "How do I make a leaderboard in Roblox?",
+    "Roblox leaderstats"
+   ],
+   "responses": [
+    "Leaderstats show points on the player list (Script in ServerScriptService):\n```lua\ngame.Players.PlayerAdded:Connect(function(player)\n    local stats = Instance.new(\"Folder\")\n    stats.Name = \"leaderstats\"\n    stats.Parent = player\n\n    local coins = Instance.new(\"IntValue\")\n    coins.Name = \"Coins\"\n    coins.Value = 0\n    coins.Parent = stats\nend)\n```"
+   ]
+  },
+  {
+   "tag": "coding_debug_tips",
+   "patterns": [
+    "How do I fix my code?",
+    "My code doesn't work",
+    "How do I debug?"
+   ],
+   "responses": [
+    "Debugging steps:\n1. Read the error message: it usually says the line number.\n2. Add print() to see what your variables really are.\n3. Change one small thing at a time.\n4. Explain the code out loud, line by line. You'll often spot the bug!\nYou can paste your code here between ``` marks and press ▶ Run."
+   ]
+  },
+  {
+   "tag": "coding_paste_code",
+   "patterns": [
+    "How do I run code here?",
+    "Can you run code?",
+    "Can you run my code?"
+   ],
+   "responses": [
+    "Yes! Paste your code between three backticks, like this:\n```python\nprint(\"hi\")\n```\nThen press ▶ Run. Python runs on your computer, JavaScript runs in your browser, and HTML opens a preview."
+   ]
+  },
+  {
+   "tag": "coding_which_language",
+   "patterns": [
+    "What programming language should I learn first?",
+    "Which coding language is best?"
+   ],
+   "responses": [
+    "Python is a great first language: it reads almost like English. For websites learn HTML, CSS and JavaScript, and for Roblox games learn Lua."
+   ]
+  },
+  {
+   "tag": "coding_big_o",
+   "patterns": [
+    "What is an algorithm's speed?",
+    "What is Big O?"
+   ],
+   "responses": [
+    "Big O describes how an algorithm slows down as the input grows. O(1) stays the same, O(n) grows with the size, and O(n squared) grows much faster."
+   ]
+  },
+  {
+   "tag": "coding_api",
+   "patterns": [
+    "What is an API?"
+   ],
+   "responses": [
+    "An API is a way for programs to talk to each other. For example, a weather app asks a weather service's API for today's forecast."
+   ]
+  },
+  {
+   "tag": "coding_git_basics",
+   "patterns": [
+    "How do I use git?",
+    "Basic git commands"
+   ],
+   "responses": [
+    "The most-used git commands:\n```bash\ngit clone <url>      # copy a project\ngit status           # see what changed\ngit add .            # stage your changes\ngit commit -m \"msg\"  # save a snapshot\ngit push             # upload to GitHub\n```"
+   ]
+  },
+  {
+   "tag": "coding_mcp_what",
+   "patterns": [
+    "What is MCP?",
+    "What is the Model Context Protocol?"
+   ],
+   "responses": [
+    "MCP (Model Context Protocol) is a standard way for AI apps to connect to tools and data. Neural can use other MCP tools (🔌 Tools in the sidebar), and other AI apps can use Neural as an MCP tool too."
+   ]
+  }
+ ]
+}

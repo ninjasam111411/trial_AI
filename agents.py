@@ -40,7 +40,7 @@ AGENTS = [
      "packs": ["math"], "tags": ["math_"]},
     {"id": "tech", "name": "Tech", "emoji": "💻", "color": "#60a5fa",
      "about": "Computers, coding (Python, Lua, web), AI and staying safe online.",
-     "packs": ["tech_coding"],
+     "packs": ["tech_coding", "coding"],
      "tags": ["computers", "cpu", "gpu", "ram", "binary", "internet_what", "programming",
               "python", "hello_world", "variable", "loop", "function", "bug", "ai", "ml",
               "neural_network", "transformer", "training", "chatgpt", "robots", "minecraft",
@@ -55,6 +55,8 @@ AGENTS = [
      "packs": ["smalltalk", "intents"]},  # anything else in intents.json lands here
     {"id": "memory", "name": "Memory", "emoji": "💡", "color": "#fbbf24",
      "about": "Everything people have taught Neural in chat."},
+    {"id": "tools", "name": "Tools", "emoji": "🔌", "color": "#2dd4bf",
+     "about": "Runs tools from MCP servers you connect in 🔌 Tools."},
     {"id": "files", "name": "Files", "emoji": "📎", "color": "#94a3b8",
      "about": "Reads files you attach with ➕ and answers questions about them."},
 ]

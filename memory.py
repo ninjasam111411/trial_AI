@@ -110,3 +110,16 @@ def attach_file(cid, owner, file_id, name):
                 convo["title"] = "📎 " + name[:40]
             convo["updated"] = time.time()
             _save(data)
+
+
+def search(owner, query, limit=30):
+    """Chats whose title or messages contain the words you typed."""
+    words = [w for w in query.lower().split() if w]
+    out = []
+    for cid, c in _load().items():
+        if c.get("owner") != owner:
+            continue
+        text = (c["title"] + " " + " ".join(m["message"] for m in c["messages"])).lower()
+        if all(w in text for w in words):
+            out.append({"id": cid, "title": c["title"], "updated": c["updated"]})
+    return sorted(out, key=lambda c: c["updated"], reverse=True)[:limit]

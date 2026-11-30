@@ -43,6 +43,19 @@ downloaded model. It comes with a chat app that runs in your browser and
   time it just knows. Offline? The question waits and is looked up once you're
   online again. Personal questions ("what's my dog's name") are never sent
   anywhere. Turn it off in the Brain panel ("Look things up when I don't know").
+- **▶ Run code:** code blocks have a Run button. Python runs on your computer
+  (only from the computer running Neural, with a 10-second limit), JavaScript
+  runs in a sandbox in your browser, and HTML opens a preview. Paste your own
+  code between ``` marks and Neural gives it a Run button too.
+- **🔌 MCP tools:** open **🔌 Tools (MCP)** to connect MCP servers (the same
+  kind Claude Desktop uses) and run their tools; results show up in your chat.
+  Neural is also an MCP server itself (`mcp_server.py`), so apps like Claude
+  Desktop can ask it questions and teach it. The Tools window shows the exact
+  config to paste.
+- **Install as an app:** in Chrome or Edge, click the install icon in the
+  address bar to give Neural its own window and icon.
+- **Shortcuts:** Ctrl/⌘ + Shift + O new chat, Ctrl/⌘ + K search chats,
+  Ctrl/⌘ + U attach a file, / to start typing.
 - **Code and files:** code shows with colors and **Copy** / **Save file**
   buttons. Say "save that as a file" to download the last code as a file.
 
@@ -196,6 +209,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `agents.py` | The subject agents and which topics each one owns |
 | `files.py` | Reading attached files and finding the right passage |
 | `research.py` | Looking up unknown questions on Wikipedia and getting back to you |
+| `mcp_server.py`, `mcp_client.py` | Neural as an MCP server, and connecting other MCP servers |
 | `model.py` | The transformer (RoPE, SwiGLU, RMSNorm, KV cache) and size presets |
 | `tokenizer.py` | Neural's own byte-level BPE tokenizer |
 | `train.py` | Pretraining and chat training (`--resume` keeps learning) |
