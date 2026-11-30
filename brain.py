@@ -22,7 +22,7 @@ from pathlib import Path
 
 from config import MODEL_FILE, load_intents
 from learning import ChatLog, Speller, TaughtStore, words_in
-from style import humanize, kind_for
+from style import FOLLOW_UPS, OPENERS, humanize, kind_for
 from agents import AGENTS, agent_for, public_list
 from files import search as search_files
 
@@ -376,9 +376,15 @@ class Brain:
         if self.neural and agent in (None, "neural"):
             guess = self.neural.generate(corrected, history)
             g = _normalize(guess)
+            # A reply that's only an opener ("Good question!") or a word or two
+            # says nothing: a model early in training does this a lot.
+            content = g
+            for opener in OPENERS + FOLLOW_UPS["fact"]:
+                content = content.replace(_normalize(opener), " ")
+            too_thin = len(content.split()) < 4
             # The question didn't match that fact, so a pasted-in memorized
             # fact is almost certainly the wrong answer. Admit it instead.
-            if guess and not any(f in g for f in self.known_facts):
+            if guess and not too_thin and not any(f in g for f in self.known_facts):
                 return done(guess, "neural", "neural")
 
         if agent and agent not in ("neural",):
