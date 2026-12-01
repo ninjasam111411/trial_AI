@@ -475,6 +475,40 @@ def run_encyclopedia():
                ("Building the offline encyclopedia", [py, "-u", "encyclopedia.py", "build"])])
 
 
+@app.post("/api/base")
+def use_base():
+    """Download and/or switch to a smart base model, or back to Neural's own (id null)."""
+    import base_model
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    mid = (request.get_json(silent=True) or {}).get("id")
+    if mid is not None and mid not in base_model.MODELS:
+        return jsonify({"error": "Unknown model."}), 400
+    if mid is None or base_model.downloaded(mid):
+        base_model.set_active(mid)
+        brain.reload_model()
+        return jsonify({"ok": True, "active": base_model.active(), "error": brain.model_error})
+    if training["running"]:
+        return jsonify({"error": "Wait for the current training or download to finish."}), 409
+    training.update(running=True, stage="Starting", progress=0, log=[], error=None, stopping=False,
+                    big=None, base=mid)
+
+    def finish():
+        base_model.set_active(mid)
+
+    py = sys.executable
+    steps = []
+    try:
+        import transformers  # noqa: F401
+    except ImportError:  # older installs: add the one extra package it needs
+        steps.append(("Installing what it needs", [py, "-m", "pip", "install", "transformers"]))
+    steps.append((f"Downloading the {base_model.MODELS[mid]['name']} model",
+                  [py, "-u", "base_model.py", "download", mid]))
+    threading.Thread(target=run_steps, args=(steps,),
+                     kwargs={"finish": finish}, daemon=True).start()
+    return jsonify({"ok": True, "downloading": mid})
+
+
 @app.post("/api/encyclopedia")
 def get_encyclopedia():
     if not is_admin():
@@ -485,6 +519,11 @@ def get_encyclopedia():
                     big=None)
     threading.Thread(target=run_encyclopedia, daemon=True).start()
     return jsonify({"ok": True})
+
+
+def _base_status():
+    import base_model
+    return base_model.status()
 
 
 def device_name():
@@ -546,6 +585,7 @@ def stats():
         "training": {k: v for k, v in training.items() if k != "proc"},
         "device": device_name(),
         "big_in_progress": NEXT_PRETRAIN.exists() or NEXT_MODEL.exists(),
+        "base": _base_status(),
         "admin_required": bool(ADMIN_KEY),
     })
 
