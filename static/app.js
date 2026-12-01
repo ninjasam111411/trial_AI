@@ -442,7 +442,8 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
     };
     const send = async (r) => {
       try {
-        await api("/api/feedback", { method: "POST", body: JSON.stringify({ id, rating: r }) });
+        const res = await api("/api/feedback", { method: "POST", body: JSON.stringify({ id, rating: r }) });
+        if (res.forgot) toast("💡 That memory was wrong, so I forgot it.", "good");
         return true;
       } catch (err) { toast("Couldn't save that: " + err.message, "bad"); return false; }
     };
@@ -1461,3 +1462,85 @@ loadAgents();
 refreshStats().catch(() => {});
 refreshUpdate();
 setInterval(refreshUpdate, 60 * 1000);
+
+
+// ---------- 📓 Classes ----------
+const classesModal = $("#classes-modal");
+async function openClasses() {
+  classesModal.hidden = false;
+  document.body.classList.remove("side-open");
+  let data;
+  try { data = (await api("/api/classes")).classes; } catch (err) { return toast(err.message, "bad"); }
+  const names = Object.keys(data);
+  $("#class-names").innerHTML = "";
+  for (const n of names) { const o = document.createElement("option"); o.value = n; $("#class-names").append(o); }
+  const list = $("#classes-list");
+  list.innerHTML = "";
+  if (!names.length) list.append(el("div", "muted small", "No classes yet. Add a note below, or just tell me in chat, like \"in history we're learning about the civil war\"."));
+  for (const name of names) {
+    const box = el("details", "class-box");
+    box.open = names.length <= 2;
+    const sum = el("summary", "");
+    sum.append(el("b", "", "📓 " + name), el("span", "muted small", ` · ${data[name].length} note${data[name].length === 1 ? "" : "s"}`));
+    box.append(sum);
+    for (const n of [...data[name]].reverse()) {
+      const row = el("div", "class-note");
+      const meta = el("div", "muted small", new Date(n.time * 1000).toLocaleDateString() + (n.source && n.source !== "chat" ? " · 📎 " + n.source : ""));
+      const del = el("button", "link", "Delete");
+      del.onclick = async () => { await api("/api/classes/delete", { method: "POST", body: JSON.stringify({ class: name, note: n.id }) }); openClasses(); };
+      meta.append(" ", del);
+      row.append(meta, el("div", "", n.text.length > 400 ? n.text.slice(0, 400) + "..." : n.text));
+      box.append(row);
+    }
+    list.append(box);
+  }
+}
+$("#open-classes").onclick = openClasses;
+classesModal.addEventListener("click", (e) => {
+  if (e.target === classesModal || e.target.closest("[data-close]")) classesModal.hidden = true;
+});
+$("#class-save").onclick = async () => {
+  const cls = $("#class-name").value.trim(), text = $("#class-text").value.trim();
+  if (!cls || !text) return toast("Pick a class and write a note.", "bad");
+  try { const r = await api("/api/classes/note", { method: "POST", body: JSON.stringify({ class: cls, text }) });
+        toast(`📓 Saved to ${r.class}`, "good"); $("#class-text").value = ""; openClasses(); }
+  catch (err) { toast(err.message, "bad"); }
+};
+$("#class-file").onchange = async (e) => {
+  const f = e.target.files[0], cls = $("#class-name").value.trim();
+  e.target.value = "";
+  if (!f) return;
+  if (!cls) return toast("Type the class name first.", "bad");
+  const form = new FormData(); form.append("file", f); form.append("class", cls);
+  try {
+    const r = await fetch("/api/classes/upload", { method: "POST", body: form });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Upload failed");
+    toast(`📓 Saved ${f.name} to ${d.class}`, "good"); openClasses();
+  } catch (err) { toast(err.message, "bad"); }
+};
+
+// ---------- 💡 What Neural remembers ----------
+async function renderMemories() {
+  const list = $("#memory-list");
+  let data;
+  try { data = (await api("/api/memories")).memories; } catch { return; }
+  list.innerHTML = "";
+  $("#memory-count").textContent = data.length ? `(${data.length})` : "";
+  if (!data.length) list.append(el("div", "muted small", "Nothing yet. Teach me in chat, or I'll remember things I look up."));
+  for (const m of data.slice(0, 200)) {
+    const row = el("div", "mem-row");
+    const txt = el("div", "");
+    txt.append(el("b", "", m.question), el("div", "muted small", m.answer.length > 160 ? m.answer.slice(0, 160) + "..." : m.answer));
+    const del = el("button", "icon-btn", "✕");
+    del.title = "Forget this";
+    del.onclick = async () => {
+      try { await api("/api/memories/delete", { method: "POST", body: JSON.stringify({ question: m.question, answer: m.answer, time: m.time }) });
+            toast("💡 Forgotten"); renderMemories(); }
+      catch (err) { toast(err.message, "bad"); }
+    };
+    row.append(txt, del);
+    list.append(row);
+  }
+}
+$("#memory-box").addEventListener("toggle", (e) => { if (e.target.open) renderMemories(); });

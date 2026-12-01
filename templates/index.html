@@ -22,6 +22,7 @@
     </div>
     <nav id="chat-list"></nav>
     <div class="side-bottom">
+      <button id="open-classes" class="side-btn">📓 Classes</button>
       <button id="open-agents" class="side-btn">🫧 Agents</button>
       <button id="open-tools" class="side-btn">🔌 Tools (MCP)</button>
       <button id="open-brain" class="side-btn">🧠 Brain &amp; training</button>
@@ -124,6 +125,12 @@
         <span><b>Talk like a person</b><br><span class="muted small">Casual, friendly answers. Turn off for short, textbook-style answers.</span></span>
       </label>
       <div id="stats" class="stats"></div>
+      <details id="memory-box" class="memory-box">
+        <summary>💡 What I remember <span id="memory-count" class="muted small"></span></summary>
+        <p class="muted small">Things people taught me and things I looked up. ✕ to forget one, or say "forget that" in chat.
+          I also clean out my own mistakes, and a 👎 on something I remembered makes me forget it.</p>
+        <div id="memory-list" class="memory-list"></div>
+      </details>
       <div class="train-box">
         <div id="train-info" class="muted"></div>
         <div id="train-live" class="train-live" hidden>
@@ -193,6 +200,30 @@
         Bigger bubbles know more topics. Drag them around, and click one to see what it does or to ask it directly.</p>
       <canvas id="agent-graph" class="agent-graph"></canvas>
       <div id="agent-info" class="agent-info"></div>
+    </div>
+  </div>
+
+  <div id="classes-modal" class="modal" hidden>
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h2>📓 Classes</h2>
+        <button class="icon-btn" data-close aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">Tell Neural what's happening in class and give it your notes, and it knows what you're doing.
+        In chat you can say <i>"in history we're learning about the civil war"</i>, <i>"math notes: test friday on fractions"</i>,
+        or attach a file and say <i>"these are my science notes"</i>. Then ask <i>"what are we doing in history?"</i>
+        or <i>"when is the math test?"</i></p>
+      <div class="class-form">
+        <input id="class-name" list="class-names" placeholder="Class (e.g. History)" maxlength="40">
+        <datalist id="class-names"></datalist>
+        <textarea id="class-text" rows="4" placeholder="What's happening in class, or paste your notes..."></textarea>
+        <div class="train-actions">
+          <button id="class-save" class="primary">Save note</button>
+          <label class="ghost file-btn">📎 Upload notes file<input id="class-file" type="file" hidden
+            accept=".txt,.md,.pdf,.docx,.csv,.html"></label>
+        </div>
+      </div>
+      <div id="classes-list" class="classes-list"></div>
     </div>
   </div>
 
