@@ -3,6 +3,7 @@ numpy
 flask
 pyspellchecker
 tokenizers
+transformers
 datasets
 pypdf
 python-docx

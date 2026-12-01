@@ -206,6 +206,9 @@ class KnowledgeBase:
 
 
 # ---- 3. Neural network ---------------------------------------------------
+from base_model import UNSURE_RE  # noqa: E402
+
+
 class NeuralModel:
     """Neural's own self-trained language model (see model.py / train.py)."""
 
@@ -313,6 +316,15 @@ class Brain:
         self.encyclopedia = Encyclopedia()  # pick up a newly built encyclopedia too
         self.neural = None
         self.model_error = None
+        import base_model
+        base = base_model.active()
+        if base:
+            try:
+                self.neural = base_model.BaseModel(base)
+                return
+            except Exception as e:  # noqa: BLE001
+                self.model_error = f"Smart base model: {type(e).__name__}: {e}"
+                print(f"[brain] Could not load the base model, using my own: {self.model_error}")
         if Path(self.model_path).exists():
             try:
                 self.neural = NeuralModel(self.model_path)
@@ -445,7 +457,11 @@ class Brain:
                 return done(f"{text} (From my offline encyclopedia: {title})", "encyclopedia", "wiki")
 
         if self.neural and agent in (None, "neural"):
-            guess = self.neural.generate(corrected, history)
+            try:
+                guess = self.neural.generate(corrected, history)
+            except Exception as e:  # noqa: BLE001
+                print(f"[brain] The neural network hit an error: {e}")
+                guess = ""
             g = _normalize(guess)
             # A reply that's only an opener ("Good question!") or a word or two
             # says nothing: a model early in training does this a lot.
@@ -455,7 +471,9 @@ class Brain:
             too_thin = len(content.split()) < 4
             # The question didn't match that fact, so a pasted-in memorized
             # fact is almost certainly the wrong answer. Admit it instead.
-            if guess and not too_thin and not any(f in g for f in self.known_facts) \
+            # A base model that says "I don't know" hands it on to the Researcher.
+            unsure = bool(UNSURE_RE.search(guess or ""))
+            if guess and not too_thin and not unsure and not any(f in g for f in self.known_facts) \
                     and not self.garbled_fact(g):
                 return done(guess, "neural", "neural")
 

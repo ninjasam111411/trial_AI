@@ -150,6 +150,14 @@
         <p class="muted small">Retraining adds taught answers, 👍 chats and real typos people made to the training data, then keeps training the neural network.</p>
       </div>
       <div class="big-box">
+        <h3>⚡ Smart base model <span class="pill">best for laptops</span></h3>
+        <p class="muted small">Starts Neural from a small open model (SmolLM2, Apache 2.0) that was already trained on
+          trillions of words, far more than a laptop could ever read. It's shrunk to 8-bit so it's light and fast.
+          Downloads once, then works fully offline. Your agents, encyclopedia and teaching all still work on top.</p>
+        <div id="base-plans" class="big-plans"></div>
+        <button id="base-own" class="link" hidden>Use my own self-trained model instead</button>
+      </div>
+      <div class="big-box">
         <h3>📖 Offline encyclopedia</h3>
         <div id="ency-info" class="muted small"></div>
         <button id="ency-get" class="ghost" style="margin-top:8px">Download it</button>

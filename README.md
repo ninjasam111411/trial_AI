@@ -96,6 +96,22 @@ Settings (optional): `NEURAL_UPDATES=0` turns updates off,
 `NEURAL_UPDATE_REPO` / `NEURAL_UPDATE_BRANCH` point at a different repo or
 branch. Copies made with `git clone` skip this (use `git pull`).
 
+## ⚡ Smart base model (best for laptops)
+
+Brain panel → **⚡ Smart base model**. Neural starts from SmolLM2 (Apache 2.0), a small open
+model already trained on trillions of words, shrunk to 8-bit so it's light on a laptop CPU.
+It downloads once and then runs fully offline. Agents, the encyclopedia, teaching and the
+Researcher all still work on top. If it answers "I don't know", the question goes to the Researcher.
+
+| Option | Parameters | Download | Memory |
+|---|---|---|---|
+| Light | 135M | ~270 MB | ~200 MB |
+| Smart (recommended) | 360M | ~725 MB | ~450 MB |
+| Smartest | 1.7B | ~3.4 GB | ~2 GB (8 GB+ RAM) |
+
+From a terminal: `python base_model.py download smart`, then `python base_model.py chat smart`.
+**Use my own self-trained model instead** switches back at any time.
+
 ## 📖 Offline encyclopedia
 
 **🧠 Brain & training → 📖 Offline encyclopedia → Download it** gets all of

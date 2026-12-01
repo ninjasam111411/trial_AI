@@ -648,7 +648,9 @@ async function refreshStats() {
     const size = n >= 1e9 ? (n / 1e9).toFixed(1) + "B" : (n / 1e6).toFixed(1) + "M";
     const num = el("div", "big-num", size);
     const txt = el("div", "");
-    txt.append(el("div", "", "parameters, trained from scratch"));
+    txt.append(el("div", "", s.model.base
+      ? `parameters · ${s.model.base} base model (SmolLM2), ${s.model.bits}-bit`
+      : "parameters, trained from scratch"));
     txt.append(el("div", "muted", `${s.model.layers} layers · width ${s.model.dim} · reads ${s.model.context} tokens · vocab ${fmt(s.model.vocab)}`));
     card.append(num, txt);
   } else if (s.model_error) {
@@ -736,8 +738,48 @@ $("#ency-get").onclick = async () => {
   refreshStats();
 };
 
+function renderBase(s) {
+  const b = s.base, box = $("#base-plans"), t = s.training;
+  if (!b) return;
+  box.innerHTML = "";
+  for (const [id, m] of Object.entries(b.models)) {
+    const using = b.active === id;
+    const card = el("div", "big-card" + (using ? " using" : ""));
+    card.append(el("b", "", `${m.name} · ${m.params} parameters${id === "smart" ? " · recommended" : ""}`));
+    card.append(el("div", "muted small", m.downloaded
+      ? `On this computer. Uses ${m.ram} of memory.`
+      : `About ${m.download_mb >= 1000 ? (m.download_mb / 1000).toFixed(1) + " GB" : m.download_mb + " MB"} download. Uses ${m.ram} of memory.`));
+    const busy = t.running && t.base === id;
+    const go = el("button", using ? "ghost" : id === "smart" ? "primary" : "ghost",
+                  using ? "✓ Using this" : busy ? "Downloading..." : m.downloaded ? "Use this" : "Download & use");
+    go.disabled = using || t.running;
+    go.onclick = async () => {
+      try {
+        const r = await api("/api/base", { method: "POST", body: JSON.stringify({ id }) });
+        if (r.error) alert("It downloaded, but couldn't load: " + r.error);
+        toast(r.downloading ? `⚡ Downloading ${m.name}...` : `⚡ Neural now uses ${m.name}`, "good");
+      } catch (err) { return alert(err.message); }
+      refreshStats();
+    };
+    card.append(go);
+    if (busy) {
+      const bar = el("div", "progress"); const fill = el("div"); bar.append(fill);
+      fill.style.width = Math.round((t.progress || 0) * 100) + "%";
+      card.append(bar);
+    }
+    box.append(card);
+  }
+  $("#base-own").hidden = !b.active;
+}
+$("#base-own").onclick = async () => {
+  try { await api("/api/base", { method: "POST", body: JSON.stringify({ id: null }) }); toast("Using Neural's own model"); }
+  catch (err) { return alert(err.message); }
+  refreshStats();
+};
+
 function renderBig(s) {
   renderEncyclopedia(s);
+  renderBase(s);
   const t = s.training, box = $("#big-plans"), status = $("#big-status");
   const now = s.model ? `${(s.model.params / 1e6).toFixed(1)}M` : "none yet";
   box.innerHTML = "";
