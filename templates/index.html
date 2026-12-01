@@ -237,7 +237,10 @@
         <button class="icon-btn" data-close aria-label="Close">✕</button>
       </div>
       <p class="muted small">Connect MCP servers (the same tools Claude Desktop and other AI apps use) and run their
-        tools here. Results show up in your chat. Servers are saved in <code>saved/mcp.json</code>.</p>
+        tools here or right in chat ("what tools do you have?", "run in roblox: print(workspace.Name)").
+        Neural finds and connects servers on this computer by itself: Roblox Studio, and anything set up in
+        Claude Desktop, Claude Code or Cursor.</p>
+      <button id="mcp-discover" class="ghost">🔍 Find my MCP servers</button>
       <div id="tools-list" class="tools-list"></div>
       <details class="tools-add" id="tools-add">
         <summary>＋ Add an MCP server</summary>

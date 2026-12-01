@@ -8,7 +8,9 @@ Servers are saved in saved/mcp.json, in the same format as Claude Desktop:
 
 import json
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
@@ -34,7 +36,9 @@ class Connection:
         self.stderr_tail = []
 
     def start(self):
-        cmd = [self.spec["command"]] + list(self.spec.get("args", []))
+        expand = lambda x: os.path.expanduser(os.path.expandvars(str(x)))  # %LOCALAPPDATA%, ~
+        cmd = [expand(self.spec["command"])] + [expand(a) for a in self.spec.get("args", [])]
+        cmd[0] = shutil.which(cmd[0]) or cmd[0]  # npx -> npx.cmd on Windows
         env = {**os.environ, **(self.spec.get("env") or {})}
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -110,9 +114,57 @@ class MCPManager:
         except (FileNotFoundError, json.JSONDecodeError):
             return {}
 
-    def _save(self, servers):
+    def _raw(self):
+        try:
+            return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            return {}
+
+    def _save(self, servers, ignored=None):
+        raw = self._raw()
+        raw["mcpServers"] = servers
+        if ignored is not None:
+            raw["ignored"] = sorted(set(ignored))
         CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG_FILE.write_text(json.dumps({"mcpServers": servers}, indent=2), encoding="utf-8")
+        CONFIG_FILE.write_text(json.dumps(raw, indent=2), encoding="utf-8")
+
+    def auto_setup(self):
+        """Add MCP servers found on this computer (Roblox Studio, and anything set up in
+        Claude Desktop, Claude Code or Cursor). Returns the names it added."""
+        servers, ignored = self.config(), set(self._raw().get("ignored", []))
+        have = {(json.dumps(v.get("command")), json.dumps(v.get("args", []))) for v in servers.values()}
+        added = []
+        for name, (spec, source) in discover().items():
+            key = (json.dumps(spec.get("command")), json.dumps(spec.get("args", [])))
+            if name in servers or name in ignored or key in have:
+                continue
+            servers[name] = {**spec, "found_in": source}
+            have.add(key)
+            added.append(name)
+        if added:
+            self._save(servers)
+        return added
+
+    def connect_all(self):
+        """Connect every saved server (skipping ones set to not auto-connect)."""
+        for name, spec in self.config().items():
+            if spec.get("autoconnect", True):
+                try:
+                    self.connect(name)
+                except MCPError as e:
+                    print(f"[mcp] {name}: {e}")
+
+    def keep_connected(self, every=120):
+        """In the background: connect now, then keep retrying ones that dropped
+        (like Roblox Studio after you open it)."""
+        def loop():
+            while True:
+                self.connect_all()
+                time.sleep(every)
+        threading.Thread(target=loop, daemon=True).start()
+
+    def connected(self):
+        return {n: c for n, c in self.conns.items() if c.alive() and c.tools}
 
     def add(self, name, command, args="", env=None):
         name = "".join(c for c in name.strip() if c.isalnum() or c in "-_") or "server"
@@ -126,8 +178,11 @@ class MCPManager:
 
     def remove(self, name):
         servers = self.config()
-        servers.pop(name, None)
-        self._save(servers)
+        spec = servers.pop(name, None)
+        ignored = set(self._raw().get("ignored", []))
+        if spec and spec.get("found_in"):
+            ignored.add(name)  # don't add it back next time it's found
+        self._save(servers, ignored)
         self.disconnect(name)
 
     def disconnect(self, name):
@@ -152,11 +207,13 @@ class MCPManager:
             raise
         return conn
 
-    def status(self):
+    def status(self, connect=True):
         out = []
         for name, spec in self.config().items():
             try:
-                conn = self.connect(name)
+                conn = self.connect(name) if connect else self.conns.get(name)
+                if not conn or not conn.alive():
+                    raise MCPError(conn.error if conn and conn.error else "Not connected yet")
                 out.append({"name": name, "ok": True, "tools": conn.tools, "spec": spec})
             except MCPError as e:
                 out.append({"name": name, "ok": False, "error": str(e), "tools": [], "spec": spec})
@@ -175,6 +232,46 @@ class MCPManager:
         if not parts and "structuredContent" in result:
             parts.append(json.dumps(result["structuredContent"], indent=2)[:4000])
         return "\n".join(parts) or "(the tool returned nothing)", bool(result.get("isError"))
+
+
+def _client_configs():
+    """MCP config files from other apps on this computer: (label, path, key)."""
+    home = os.path.expanduser("~")
+    appdata = os.environ.get("APPDATA", "")
+    out = [("Claude Desktop", os.path.join(appdata, "Claude", "claude_desktop_config.json"), "mcpServers"),
+           ("Claude Desktop", os.path.join(home, "Library", "Application Support", "Claude",
+                                           "claude_desktop_config.json"), "mcpServers"),
+           ("Claude Desktop", os.path.join(home, ".config", "Claude", "claude_desktop_config.json"), "mcpServers"),
+           ("Claude Code", os.path.join(home, ".claude.json"), "mcpServers"),
+           ("Cursor", os.path.join(home, ".cursor", "mcp.json"), "mcpServers")]
+    return [o for o in out if o[1] and os.path.isfile(o[1])]
+
+
+def discover():
+    """MCP servers on this computer: {name: (spec, where it was found)}."""
+    found = {}
+    # Roblox Studio's built-in MCP server (Assistant settings > MCP Servers > Enable Studio as MCP server).
+    local = os.environ.get("LOCALAPPDATA", "")
+    if local and os.path.isfile(os.path.join(local, "Roblox", "mcp.bat")):
+        found["Roblox_Studio"] = ({"command": "cmd.exe", "args": ["/c", "%LOCALAPPDATA%\\Roblox\\mcp.bat"]},
+                                  "Roblox Studio")
+    mac = "/Applications/RobloxStudio.app/Contents/MacOS/StudioMCP"
+    if os.path.isfile(mac):
+        found["Roblox_Studio"] = ({"command": mac, "args": []}, "Roblox Studio")
+    for label, path, key in _client_configs():
+        try:
+            servers = json.loads(open(path, encoding="utf-8").read()).get(key) or {}
+        except (OSError, json.JSONDecodeError):
+            continue
+        for name, spec in servers.items():
+            if not isinstance(spec, dict) or not spec.get("command") or name.lower() == "neural":
+                continue  # (only local programs; skip Neural itself)
+            if "mcp_server.py" in " ".join(map(str, spec.get("args", []))):
+                continue
+            clean = re.sub(r"[^\w-]", "_", name).strip("_") or "server"
+            found.setdefault(clean, ({"command": spec["command"], "args": list(spec.get("args", [])),
+                                      "env": spec.get("env") or {}}, label))
+    return found
 
 
 def neural_server_spec():
