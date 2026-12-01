@@ -328,7 +328,8 @@ class Brain:
         self.speller.base.update(words_in(question + " " + answer))
         self.reload_knowledge()
 
-    def respond(self, message, history=(), learn=True, style="casual", agent=None, files=()):
+    def respond(self, message, history=(), learn=True, style="casual", agent=None, files=(),
+                _handoff=False):
         """Neural, the main agent, handles a message:
         teach-back -> spelling -> math -> your files -> ask every subject agent
         -> its own neural network -> admit it doesn't know.
@@ -343,7 +344,7 @@ class Brain:
             agent, message = AGENT_NAMES[m.group(1).lower()], message[m.end():].strip() or message
 
         corrected, changes = self.speller.correct(message)
-        if learn:
+        if learn and not _handoff:
             self.speller.observe(message)
         out = {"corrected": corrected if changes else None, "consulted": []}
 
@@ -459,9 +460,12 @@ class Brain:
                 return done(guess, "neural", "neural")
 
         if agent and agent not in ("neural",):
-            who = AGENT_BY_ID[agent]
-            return done(f"{who['emoji']} {who['name']} doesn't know that one yet. If you know the "
-                        f"answer, {TEACH_INVITE} it!", "fallback", agent)
+            # The agent you picked doesn't know: hand it to Neural, who asks
+            # everyone else (and if no one knows, the app sends it to the Researcher).
+            result = self.respond(message, history, learn=learn, style=style, agent=None,
+                                  files=files, _handoff=True)
+            result["route"] = [agent] + result.get("route", [result["agent"]])
+            return result
         if self.neural is None:
             answer = ("I don't know that one yet, and my neural network is still being "
                       f"trained (check the Brain panel). If you know the answer, {TEACH_INVITE} it!")
