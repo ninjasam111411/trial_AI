@@ -22,13 +22,14 @@ import uuid
 
 from flask import Flask, Response, g, jsonify, render_template, request
 
+import classes
 import files
 import mcp_client
 import memory
 import research
 import updater
 from agents import AGENTS
-from brain import Brain
+from brain import FORGET_RE, Brain
 from config import BASE_DIR, MODEL_FILE, PRETRAIN_DIR, SAVE_DIR, TRAIN_INFO_FILE
 from learning import Speller, _read_json
 
@@ -150,7 +151,20 @@ def chat():
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
-    result = brain.respond(message, memory.history(cid, 6), style=style, agent=agent, files=docs)
+    class_hit = None
+    if agent in (None, "classes") and not FORGET_RE.search(message):
+        try:
+            class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes")
+        except Exception as e:  # noqa: BLE001
+            print(f"[classes] {e}")
+    if class_hit:
+        answer, extra = class_hit
+        result = {"answer": answer, "source": "classes", "agent": "classes", "corrected": None,
+                  "consulted": [], **extra}
+        if agent == "classes":
+            result["route"] = None
+    else:
+        result = brain.respond(message, memory.history(cid, 6), style=style, agent=agent, files=docs)
     # Doesn't know? Look it up in the background and get back to them.
     # For real questions, a lookup beats a guess from the small neural network.
     unsure = result["source"] == "fallback" or \
@@ -287,7 +301,7 @@ def research_done(job):
         answer = f"{job['summary']} (From Wikipedia: {job['title']})"
         text = f"🔎 I looked it up! You asked \"{q}\":\n\n{answer}"
         if job.get("teach", True):
-            brain.teach(q, answer)  # next time it just knows
+            brain.teach(q, answer)  # (skips greetings like "hi")  # next time it just knows
     elif job["status"] == "not_found":
         text = (f"🔎 I looked up \"{q}\" but couldn't find a good answer. "
                 "If you know it, tell me and I'll remember it!")
@@ -345,6 +359,77 @@ def feedback():
     if not entry:
         return jsonify({"error": "Message not found"}), 404
     memory.set_rating(entry["conversation"], entry["id"], rating)
+    forgot = 0
+    if rating == "bad" and entry.get("source") in ("knowledge", "researched"):
+        # 👎 on something it remembered: that memory was wrong, so drop it.
+        forgot = brain.forget(text=entry.get("bot", ""))
+    return jsonify({"ok": True, "forgot": forgot})
+
+
+# ---- 💡 What Neural remembers ----------------------------------------------
+@app.get("/api/memories")
+def memories():
+    items = brain.taught.all()
+    return jsonify({"memories": [{"i": i, **t} for i, t in enumerate(items)][::-1]})
+
+
+@app.post("/api/memories/delete")
+def memories_delete():
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    data = request.get_json(silent=True) or {}
+    q, a, t = data.get("question"), data.get("answer"), data.get("time")
+    n = brain.taught.remove(lambda m: not (m["question"] == q and m["answer"] == a and m.get("time") == t))
+    brain.reload_knowledge()
+    return jsonify({"ok": True, "removed": n})
+
+
+# ---- 📓 Classes ----------------------------------------------------------
+class_store = classes.Classes()
+
+
+@app.get("/api/classes")
+def classes_list():
+    return jsonify({"classes": class_store.load(g.uid)})
+
+
+@app.post("/api/classes/note")
+def classes_add():
+    data = request.get_json(silent=True) or {}
+    name, text = str(data.get("class", "")).strip(), str(data.get("text", "")).strip()
+    if not name or not text:
+        return jsonify({"error": "Pick a class and write a note."}), 400
+    if len(name) > 40 or len(text) > 20000:
+        return jsonify({"error": "That's too long."}), 400
+    cls, note = class_store.add_note(g.uid, name, text)
+    return jsonify({"ok": True, "class": cls, "note": note})
+
+
+@app.post("/api/classes/upload")
+def classes_upload():
+    upload = request.files.get("file")
+    name = (request.form.get("class") or "").strip()
+    if not upload or not upload.filename or not name:
+        return jsonify({"error": "Pick a class and a file."}), 400
+    try:
+        text = files.extract_text(upload.filename, upload.read())
+    except files.FileError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"error": f"I couldn't read that file ({type(e).__name__})."}), 400
+    if not text.strip():
+        return jsonify({"error": "I couldn't find any text in that file."}), 400
+    cls, note = class_store.add_note(g.uid, name, text[:200000], source=upload.filename)
+    return jsonify({"ok": True, "class": cls, "note": {**note, "text": note["text"][:300]}})
+
+
+@app.post("/api/classes/delete")
+def classes_delete():
+    data = request.get_json(silent=True) or {}
+    if data.get("note"):
+        class_store.delete_note(g.uid, data.get("class"), data["note"])
+    else:
+        class_store.delete_class(g.uid, data.get("class"))
     return jsonify({"ok": True})
 
 

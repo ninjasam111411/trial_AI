@@ -229,6 +229,15 @@ class TaughtStore:
                           "time": int(time.time())})
             _write_json(TAUGHT_FILE, items)
 
+    def remove(self, keep):
+        """Keep only the memories where keep(item) is True. Returns how many were removed."""
+        with _lock:
+            items = self.all()
+            kept = [t for t in items if keep(t)]
+            if len(kept) != len(items):
+                _write_json(TAUGHT_FILE, kept)
+            return len(items) - len(kept)
+
     def as_intents(self):
         return [{"tag": f"taught_{i}", "patterns": [t["question"]],
                  "responses": [t["answer"]]} for i, t in enumerate(self.all())]

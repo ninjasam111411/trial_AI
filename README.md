@@ -96,6 +96,19 @@ Settings (optional): `NEURAL_UPDATES=0` turns updates off,
 `NEURAL_UPDATE_REPO` / `NEURAL_UPDATE_BRANCH` point at a different repo or
 branch. Copies made with `git clone` skip this (use `git pull`).
 
+## 📓 Classes
+
+Tell Neural what's happening in class and give it your notes (📓 **Classes** in the sidebar, or just chat):
+"in history we're learning about the civil war", "math notes: test friday on fractions", or attach a
+file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
+math test?". Notes stay with your browser, like your chats.
+
+## 💡 Neural controls its own memory
+
+Say "forget that" or "remove this memory" (or paste the answer) and it forgets it. A 👎 on something it
+remembered makes it forget that too. It also cleans out its own mistakes, like a looked-up article
+saved as the answer to "hi". See and delete everything in 🧠 Brain → 💡 What I remember.
+
 ## ⚡ Smart base model (best for laptops)
 
 Brain panel → **⚡ Smart base model**. Neural starts from SmolLM2 (Apache 2.0), a small open

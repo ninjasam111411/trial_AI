@@ -1,0 +1,179 @@
+"""📓 Classes: tell Neural what's happening in class, or give it your notes,
+and it knows what you're doing in each class.
+
+    "in history we're learning about the civil war"   -> saved to History
+    "history notes: test on friday, chapters 4-6"      -> saved to History
+    attach a file + "these are my science notes"        -> saved to Science
+    "what are we doing in history?"                     -> answers from your notes
+    "when is the history test?"                         -> finds it in your notes
+
+Notes belong to each browser (like your chats), in saved/classes/<id>.json.
+"""
+
+import json
+import re
+import threading
+import time
+
+from config import SAVE_DIR
+from files import chunk, keywords
+
+CLASSES_DIR = SAVE_DIR / "classes"
+_lock = threading.Lock()
+
+SUBJECTS = ("math", "algebra", "geometry", "calculus", "statistics", "english", "ela", "reading",
+            "writing", "literature", "history", "social studies", "government", "civics",
+            "economics", "science", "biology", "chemistry", "physics", "earth science",
+            "psychology", "spanish", "french", "german", "latin", "chinese", "art", "music",
+            "band", "choir", "drama", "pe", "gym", "health", "computer science", "coding",
+            "geography", "world history", "us history", "apush", "homeroom")
+_SUBJ = "|".join(sorted((re.escape(s) for s in SUBJECTS), key=len, reverse=True))
+_NAME = rf"(?:ap |honors )?(?:{_SUBJ})"
+
+# "in history (class) we're learning about X", "today in math we did X"
+TELL_RE = re.compile(rf"^(?:so |ok |okay |today |yesterday |this week |rn |right now )*(?:in|for) (?:my )?"
+                     rf"(?P<cls>{_NAME}|\w+ class)(?: class)?(?: today| this week| right now)?[, ]+"
+                     rf"(?P<what>(?:we|we're|were|we are|the teacher|my teacher|mr\.? \w+|mrs\.? \w+|ms\.? \w+|"
+                     rf"our teacher|they|i|there'?s|its|it's)\b.+)", re.I)
+# "history notes: ...", "notes for math: ...", "add to my science notes: ..."
+NOTE_RE = re.compile(rf"^(?:add (?:this )?to (?:my )?)?(?:(?P<a>{_NAME}|\w+ class)(?: class)? notes?|"
+                     rf"notes? (?:for|from) (?:my )?(?P<b>{_NAME}|\w+ class)(?: class)?)\s*[:\-]\s*(?P<what>.+)",
+                     re.I | re.S)
+# attach a file, then "these are my history notes"
+FILE_NOTE_RE = re.compile(rf"\b(?:this|these|that|it)(?: is| are|'s)? (?:my |our )?(?P<cls>{_NAME}|\w+ class)"
+                          rf"(?: class)? notes?\b|\bsave (?:it|this|that|the file) (?:to|as|in) (?:my )?"
+                          rf"(?P<cls2>{_NAME}|\w+ class)(?: class)?(?: notes?)?\b", re.I)
+# "what are we doing in history", "what did we learn in math", "what's happening in science"
+ASK_RE = re.compile(rf"\b(?:what|whats|what's|wat)\b.*\b(?:we|i|class|happening|going on|covering|studying)\b.*"
+                    rf"\b(?:in|for) (?:my )?(?P<cls>{_NAME}|\w+ class)\b(?: class)?", re.I)
+CLASS_WORD_RE = re.compile(rf"\b(?:my |our |the )?(?P<cls>{_NAME})(?: class)?\b", re.I)
+MY_CLASS_RE = re.compile(r"\b(in class|my class|our class|my notes|our notes|the test|the quiz|homework|"
+                         r"the project|due|teacher|we're learning|we are learning|we learned|we did)\b", re.I)
+LIST_RE = re.compile(r"\b(what|which|list|show)\b.*\b(my )?(classes|class notes|notes)\b", re.I)
+
+
+def tidy_name(name):
+    name = re.sub(r"\s+class$", "", name.strip(), flags=re.I).strip()
+    special = {"ela": "ELA", "pe": "PE", "apush": "APUSH", "us history": "US History"}
+    if name.lower() in special:
+        return special[name.lower()]
+    return " ".join(w.upper() if w.lower() == "ap" else w.capitalize() for w in name.split())
+
+
+class Classes:
+    def _path(self, owner):
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "", owner or "anon")[:64] or "anon"
+        return CLASSES_DIR / f"{safe}.json"
+
+    def load(self, owner):
+        try:
+            return json.loads(self._path(owner).read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return {}
+
+    def _save(self, owner, data):
+        CLASSES_DIR.mkdir(parents=True, exist_ok=True)
+        self._path(owner).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def add_note(self, owner, cls, text, source="chat"):
+        cls = tidy_name(cls)
+        with _lock:
+            data = self.load(owner)
+            key = next((k for k in data if k.lower() == cls.lower()), cls)
+            notes = data.setdefault(key, [])
+            note = {"id": f"{int(time.time() * 1000)}", "text": text.strip(), "time": int(time.time()),
+                    "source": source}
+            notes.append(note)
+            self._save(owner, data)
+        return key, note
+
+    def delete_note(self, owner, cls, note_id):
+        with _lock:
+            data = self.load(owner)
+            if cls in data:
+                data[cls] = [n for n in data[cls] if n["id"] != note_id]
+                if not data[cls]:
+                    del data[cls]
+                self._save(owner, data)
+
+    def delete_class(self, owner, cls):
+        with _lock:
+            data = self.load(owner)
+            data.pop(cls, None)
+            self._save(owner, data)
+
+    def find_class(self, owner, name):
+        data = self.load(owner)
+        name = tidy_name(name).lower()
+        for k in data:
+            if k.lower() == name or name in k.lower() or k.lower() in name:
+                return k
+        return None
+
+    def search(self, owner, question, cls=None):
+        """Best (score, class, passage) in your notes."""
+        q = keywords(question) - {"class", "note", "notes", "learn", "learning", "doing", "today"}
+        best = (0.0, None, None)
+        if not q:
+            return best
+        for name, notes in self.load(owner).items():
+            if cls and name != cls:
+                continue
+            for n in notes:
+                for passage in chunk(n["text"], 400):
+                    hit = len(q & keywords(passage + " " + name)) / len(q)
+                    if hit > best[0]:
+                        best = (hit, name, passage)
+        return best
+
+
+def when(t):
+    days = int((time.time() - t) // 86400)
+    return "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
+
+
+def respond(store, owner, message, files=(), picked=False):
+    """Handle class talk. Returns (answer, extra) or None if it isn't about classes."""
+    m = NOTE_RE.match(message.strip())
+    if m:
+        cls, note = store.add_note(owner, m.group("a") or m.group("b"), m.group("what"))
+        return (f"Got it, saved to your 📓 **{cls}** notes. Ask me \"what are we doing in {cls.lower()}?\" "
+                "anytime."), {"class": cls}
+    m = TELL_RE.match(message.strip())
+    if m:
+        cls, note = store.add_note(owner, m.group("cls"), m.group("what"))
+        return (f"Cool, I'll remember that for **{cls}** 📓. Tell me more anytime, or give me your notes "
+                f"(type \"{cls.lower()} notes:\" and paste them, or attach a file)."), {"class": cls}
+    m = FILE_NOTE_RE.search(message)
+    if m and files:
+        doc = files[-1]
+        cls, _ = store.add_note(owner, m.group("cls") or m.group("cls2"),
+                                " ".join(doc["chunks"]), source=doc["name"])
+        return (f"Saved **{doc['name']}** to your 📓 **{cls}** notes ({doc['words']:,} words). "
+                f"Now I know what you're doing in {cls}!"), {"class": cls}
+
+    data = store.load(owner)
+    if not data:
+        return None
+    if LIST_RE.search(message) and not ASK_RE.search(message):
+        lines = [f"- **{k}**: {len(v)} note{'s' * (len(v) != 1)}, last one {when(v[-1]['time'])}"
+                 for k, v in data.items()]
+        return "Here are your classes 📓:\n" + "\n".join(lines), {}
+    m = ASK_RE.search(message)
+    if m:
+        cls = store.find_class(owner, m.group("cls"))
+        if cls:
+            recent = data[cls][-3:]
+            body = "\n".join(f"- ({when(n['time'])}) {n['text'][:300]}" for n in reversed(recent))
+            return f"Here's what's going on in **{cls}**, from your notes 📓:\n{body}", {"class": cls}
+    # A question about one class ("when is the history test?"), or about class in general.
+    named = None
+    for cm in CLASS_WORD_RE.finditer(message):
+        named = store.find_class(owner, cm.group("cls"))
+        if named:
+            break
+    if named or picked or MY_CLASS_RE.search(message):
+        score, cls, passage = store.search(owner, message, named)
+        if passage and score >= (0.34 if picked else 0.5):
+            return f"From your 📓 **{cls}** notes:\n\n{passage}", {"class": cls}
+    return None

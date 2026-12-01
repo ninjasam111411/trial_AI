@@ -26,7 +26,7 @@ from style import FOLLOW_UPS, OPENERS, humanize, kind_for
 from agents import AGENTS, agent_for, public_list
 from files import search as search_files
 from encyclopedia import Encyclopedia
-from research import is_personal, is_question
+from research import is_personal, is_question, keywords as research_keywords
 
 MATCH_THRESHOLD = 0.72
 
@@ -243,6 +243,20 @@ class NeuralModel:
 # ---- Agents, files and code ----------------------------------------------
 AGENT_BY_ID = {a["id"]: a for a in AGENTS}
 AGENT_NAMES = {**{a["id"]: a["id"] for a in AGENTS}, **{a["name"].lower(): a["id"] for a in AGENTS}}
+FORGET_RE = re.compile(r"^(?!.*\b(don'?t|never|not|dont) forget\b)(?!.*\bforget to\b)"
+                       r"(?:.*\b(forget|unlearn|erase)\b|.*\b(remove|delete|clear|get rid of|drop)\b.{0,25}"
+                       r"\b(memory|memories|what you (learned|know|remember))\b)", re.I | re.S)
+FORGET_ABOUT_RE = re.compile(r"\b(?:forget|remove|delete)\b.{0,30}?\b(?:about|for|when i say|"
+                             r"the answer (?:to|for))\s+[\"']?(?P<what>[^\"'\n]{1,80})", re.I)
+
+
+def worth_remembering(question, answer):
+    """A memory that answers a greeting or short chat ("hi") with a looked-up
+    article is a mistake (like "hi" -> the TV show Hi-de-Hi!)."""
+    looked_up = "(From Wikipedia:" in answer
+    return not looked_up or is_question(question) or len(research_keywords(question)) >= 2
+
+
 MENTION_RE = re.compile(r"^@([a-z]+)\b[\s,:]*", re.I)
 SAVE_FILE_RE = re.compile(r"\b(save|download|make|turn|put|export)\b.*\b(that|it|this|the code|code)\b.*\bfile\b", re.I)
 FILE_SUMMARY_RE = re.compile(r"\b(summar|what('| i)?s (the|this|my) (file|document|doc|pdf)|what is (it|this) about|what('s| is) in (the|my|this) (file|document|doc|pdf))", re.I)
@@ -302,8 +316,57 @@ class Brain:
         self.neural = None
         self.encyclopedia = Encyclopedia()
         self.last_reply = None
+        self.clean_memory()
         self.reload_knowledge()
         self.reload_model()
+
+    def clean_memory(self):
+        """Neural checks its own memory and drops mistakes."""
+        n = self.taught.remove(lambda t: worth_remembering(t["question"], t["answer"]))
+        if n:
+            print(f"[brain] Cleaned {n} bad memor{'y' if n == 1 else 'ies'} out of my memory.")
+        return n
+
+    def forget(self, text=None, question=None):
+        """Forget memories whose answer matches text, or whose question matches question."""
+        t = _normalize(text or "")
+        q = _normalize(question or "")
+
+        def keep(item):
+            a, iq = _normalize(item["answer"]), _normalize(item["question"])
+            if t and len(t) > 10 and (a in t or (len(a) > 10 and t in a)):
+                return False
+            if q and (iq == q or (len(q) > 3 and q in iq)):
+                return False
+            return True
+        n = self.taught.remove(keep)
+        if n:
+            self.reload_knowledge()
+        return n
+
+    def forget_command(self, message, history):
+        """"forget that", "remove this memory <pasted answer>", "forget about hi"."""
+        if not FORGET_RE.search(message) or len(message) > 2000:
+            return None
+        about = FORGET_ABOUT_RE.search(message)
+        # Pasted text after the command, else the last thing I said.
+        pasted = re.split(r"\b(memory|memories|forget|that|this)\b[:\s]*", message, maxsplit=1, flags=re.I)
+        pasted = pasted[-1].strip() if len(pasted) > 1 else ""
+        last = next((h["message"] for h in reversed(list(history)) if h["role"] != "User"), "")
+        n = 0
+        if len(pasted) > 20:
+            n = self.forget(text=pasted)
+        if not n and about and len(about.group("what").split()) <= 8:
+            n = self.forget(question=about.group("what").strip(" ?.!"))
+        if not n and last:
+            n = self.forget(text=last)
+        if n:
+            return (f"Done, I forgot that{f' ({n} memories)' if n > 1 else ''}. "
+                    "If you ask again I'll answer fresh. You can see everything I remember in 🧠 Brain & training.")
+        if pasted or about or re.search(r"\bmemor", message, re.I):
+            return ("I couldn't find that in my memory. Open 🧠 Brain & training → 💡 What I remember "
+                    "to see and delete memories.")
+        return None
 
     def reload_knowledge(self):
         self.knowledge = KnowledgeBase(self.taught.as_intents())
@@ -336,6 +399,8 @@ class Brain:
                   "Using knowledge base only until it is trained.")
 
     def teach(self, question, answer):
+        if not worth_remembering(question, answer):
+            return
         self.taught.add(question, answer)
         self.speller.base.update(words_in(question + " " + answer))
         self.reload_knowledge()
@@ -364,6 +429,11 @@ class Brain:
             if source != "knowledge":
                 self.last_reply = answer
             return {**out, "answer": answer, "source": source, "agent": who, **extra}
+
+        # "forget that" / "remove this memory": Neural controls its own memory.
+        forgot = self.forget_command(message, history) if learn else None
+        if forgot:
+            return done(forgot, "memory", "memory")
 
         # Did they just answer a question I couldn't, or correct me?
         learned = self.learn_from_chat(message, corrected, history) if learn else None
