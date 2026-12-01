@@ -55,6 +55,8 @@ AGENTS = [
      "packs": ["smalltalk", "intents"]},  # anything else in intents.json lands here
     {"id": "wiki", "name": "Encyclopedia", "emoji": "📖", "color": "#e2e8f0",
      "about": "All of Simple English Wikipedia, on your computer. Works offline (download it in the Brain panel)."},
+    {"id": "research", "name": "Researcher", "emoji": "🔎", "color": "#38bdf8",
+     "about": "When no one knows, looks it up online, gets back to you in the chat, and remembers it."},
     {"id": "memory", "name": "Memory", "emoji": "💡", "color": "#fbbf24",
      "about": "Everything people have taught Neural in chat."},
     {"id": "tools", "name": "Tools", "emoji": "🔌", "color": "#2dd4bf",

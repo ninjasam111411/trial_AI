@@ -155,6 +155,9 @@ def chat():
     # For real questions, a lookup beats a guess from the small neural network.
     unsure = result["source"] == "fallback" or \
         (result["source"] == "neural" and research.is_question(message))
+    # Greetings and short chat ("hi", "lol") are never looked up online.
+    worth_looking_up = research.is_question(message) or len(research.keywords(message)) >= 2
+    route = result.get("route") or [result["agent"]]
     forced = data.get("research") == "force"  # ➕ > Research: always look it up
     if forced and research.should_research(message):
         knew = result["source"] == "knowledge"
@@ -162,12 +165,16 @@ def chat():
                                                teach=not knew)
         result["answer"] = (("Here's what I already know: " + result["answer"] + "\n\n") if knew else "") + \
             "🔎 I'm researching that now and I'll post what I find right here!"
-        result.update(source="researching", agent="neural" if not knew else result["agent"])
+        result.update(source="researching", agent="research",
+                      route=([result["agent"]] if knew else []) + ["research"])
     elif forced:
         result["answer"] += "\n\n(I didn't look that up online because it sounds personal.)"
-    elif unsure and data.get("research", True) is not False and research.should_research(message):
+    elif unsure and worth_looking_up and data.get("research", True) is not False \
+            and research.should_research(message):
         result["researching"] = researcher.add(g.uid, cid, result["corrected"] or message)
-        result.update(source="fallback", agent="neural")
+        # Nobody knew: the Researcher takes it from here.
+        result.update(source="fallback", agent="research",
+                      route=[r for r in route if r != "research"] + ["research"])
         result["answer"] = ("I don't know that one yet, but I'm looking it up now and I'll get back "
                             "to you right here! If you already know the answer, tell me and I'll "
                             "remember it.")
@@ -176,7 +183,7 @@ def chat():
 
     memory.add_message(cid, "User", message, corrected=result["corrected"])
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
-                       id=entry_id, rating=None, agent=result.get("agent"),
+                       id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
                        options=result.get("options"), file=result.get("file"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
@@ -288,7 +295,7 @@ def research_done(job):
         text = f"I couldn't get online to look up \"{q}\" for a few days, so I stopped trying."
     job["message"] = text
     job["entry_id"] = brain.chat_log.add(job["cid"], q, text, "researched", None)
-    memory.add_message(job["cid"], "Bot", text, source="researched", agent="memory",
+    memory.add_message(job["cid"], "Bot", text, source="researched", agent="research",
                        id=job["entry_id"], rating=None)
 
 

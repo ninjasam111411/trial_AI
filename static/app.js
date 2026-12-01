@@ -329,7 +329,7 @@ async function openChat(id) {
   for (const m of convo.messages) {
     if (m.role === "User") { addUser(m.message, m.corrected); lastUser = m.message; }
     else addBot(m.message, m.source, m.id, lastUser, m.rating, false,
-                { agent: m.agent, options: m.options, file: m.file });
+                { agent: m.agent, options: m.options, file: m.file, route: m.route });
   }
   document.body.classList.remove("side-open");
   loadChatList();
@@ -376,8 +376,22 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
   thread.append(msg);
 
   const meta = el("div", "meta");
-  const chip = agentChip(extra.agent, extra.consulted);
-  if (chip) meta.append(chip);
+  // The path the question took, e.g. 🧮 Math → 🧠 Neural → 🔎 Researcher
+  const route = (extra.route || []).filter((id) => agentsById[id]);
+  if (route.length > 1) {
+    const r = el("span", "route");
+    r.title = "The agent you picked didn't know, so it was handed on";
+    route.forEach((id, i) => {
+      if (i) r.append(el("span", "route-arrow", "→"));
+      const c = agentChip(id, i === route.length - 1 ? extra.consulted : null);
+      if (i < route.length - 1) c.classList.add("passed");
+      r.append(c);
+    });
+    meta.append(r);
+  } else {
+    const chip = agentChip(extra.agent, extra.consulted);
+    if (chip) meta.append(chip);
+  }
   if (SOURCES[source]) meta.append(el("span", "chip " + source, SOURCES[source]));
 
   // Question card: tap an option to answer.
@@ -564,7 +578,8 @@ async function sendMessage(text) {
     typing.stop();
     addReadAs(userMsg, data.corrected);
     addBot(data.answer, data.source, data.id, text, null, true,
-           { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file });
+           { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
+             route: data.route });
     pulseAgents(data.agent, data.consulted);
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
     if (wasResearch) setResearch(false);
@@ -898,7 +913,7 @@ $("#target").onclick = () => {
   const menu = $("#target-menu");
   menu.innerHTML = "";
   for (const a of agents) {
-    if (["files", "memory", "tools"].includes(a.id)) continue;
+    if (["files", "memory", "tools", "research"].includes(a.id)) continue;
     const b = el("button", "", `${a.emoji} ${a.id === "neural" ? "Neural (picks for you)" : a.name}`);
     b.type = "button";
     b.title = a.about;
@@ -1050,7 +1065,7 @@ function showAgentInfo(id) {
     a.id === "memory" ? `${a.topics} things people taught it` : `${a.topics} topics`));
   head.append(t);
   box.append(head, el("p", "", a.about));
-  if (!["files", "memory", "tools"].includes(id)) {
+  if (!["files", "memory", "tools", "research"].includes(id)) {
     const ask = el("button", "primary", id === "neural" ? "Let Neural pick (default)" : `Ask ${a.name} directly`);
     ask.onclick = () => { setTarget(id); graphModal.hidden = true; graph.running = false; input.focus(); };
     box.append(ask);
@@ -1181,7 +1196,7 @@ async function pollResearch(soon = false) {
   try { r = await api("/api/research"); } catch { r = { pending: [], finished: [] }; }
   for (const job of r.finished) {
     if (job.cid === currentId) {
-      addBot(job.message, "researched", job.entry_id, job.question, null, true, { agent: "memory" });
+      addBot(job.message, "researched", job.entry_id, job.question, null, true, { agent: "research" });
     }
     toast(job.status === "found" ? `🔎 I found out about "${job.question}"!` : `🔎 Finished looking up "${job.question}"`,
           job.status === "found" ? "good" : "");
@@ -1239,7 +1254,7 @@ function showSub(anchor, items) {
 }
 $("#pm-agents").onclick = $("#pm-agents").onmouseenter = (e) => {
   e.stopPropagation();
-  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory", "tools"].includes(a.id)).map((a) => ({
+  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory", "tools", "research"].includes(a.id)).map((a) => ({
     icon: a.emoji, label: a.id === "neural" ? "Neural picks (default)" : a.name, title: a.about,
     on: (targetAgent || "neural") === a.id, run: () => { setTarget(a.id); input.focus(); },
   })).concat(["-", { icon: "🫧", label: "See all agents", run: () => openAgents() }]));
