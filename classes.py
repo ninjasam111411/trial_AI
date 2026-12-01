@@ -17,6 +17,7 @@ import time
 
 from config import SAVE_DIR
 from files import chunk, keywords
+import study
 
 CLASSES_DIR = SAVE_DIR / "classes"
 _lock = threading.Lock()
@@ -49,6 +50,12 @@ ASK_RE = re.compile(rf"\b(?:what|whats|what's|wat)\b.*\b(?:we|i|class|happening|
 CLASS_WORD_RE = re.compile(rf"\b(?:my |our |the )?(?P<cls>{_NAME})(?: class)?\b", re.I)
 MY_CLASS_RE = re.compile(r"\b(in class|my class|our class|my notes|our notes|the test|the quiz|homework|"
                          r"the project|due|teacher|we're learning|we are learning|we learned|we did)\b", re.I)
+QUIZ_RE = re.compile(rf"\b(quiz|test) me\b|\bpractice (questions|quiz|test)\b|\bgive me a (quiz|practice test)\b", re.I)
+CARDS_RE = re.compile(r"\bflash ?cards?\b|\bstudy cards?\b", re.I)
+SUMMARY_RE = re.compile(r"\b(summarize|summarise|summary|sum up|recap|tl;?dr)\b.*\bnotes?\b|\b(summarize|summarise|recap)\b.*\bclass\b", re.I)
+DUE_ASK_RE = re.compile(r"^(?=.*\b(what|whats|what's|which|any|anything|do i have|list|show|upcoming|coming up)\b)"
+                        r"(?=.*\b(due|tests?|quiz(zes)?|exams?|homework|assignments?|projects?|coming up)\b)"
+                        r"(?=.*\b(due|coming up|upcoming|do i have|i have|my|any|this week|next week)\b)", re.I)
 LIST_RE = re.compile(r"\b(what|which|list|show)\b.*\b(my )?(classes|class notes|notes)\b", re.I)
 
 
@@ -127,6 +134,12 @@ class Classes:
         return best
 
 
+def dt_label(iso):
+    import datetime as dt
+    d = dt.date.fromisoformat(iso)
+    return f"{d:%a %b} {d.day}"  # (no %-d: it breaks on Windows)
+
+
 def when(t):
     days = int((time.time() - t) // 86400)
     return "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
@@ -144,6 +157,14 @@ def respond(store, owner, message, files=(), picked=False):
         cls, note = store.add_note(owner, m.group("cls"), m.group("what"))
         return (f"Cool, I'll remember that for **{cls}** 📓. Tell me more anytime, or give me your notes "
                 f"(type \"{cls.lower()} notes:\" and paste them, or attach a file)."), {"class": cls}
+    m = re.match(rf"^(?:(?:i|we) have an? |there'?s an? |my |our )?(?P<cls>{_NAME})(?: class)? "
+                 rf"(?P<what>(?:{study.TASK_WORDS})\b.+)", message.strip(), re.I)
+    if m and study.DUE_RE.search(m.group("what")):
+        cls, note = store.add_note(owner, m.group("cls"), m.group("what"))
+        due = [d for d in study.due_dates({cls: [note]})]
+        when_txt = f" It's {study.when_text(due[0]['days'])} ({dt_label(due[0]['date'])})." if due else ""
+        return (f"📅 Got it, saved to **{cls}**.{when_txt} Want me to quiz you on it? Say \"quiz me on "
+                f"{cls.lower()}\"."), {"class": cls}
     m = FILE_NOTE_RE.search(message)
     if m and files:
         doc = files[-1]
@@ -154,7 +175,49 @@ def respond(store, owner, message, files=(), picked=False):
 
     data = store.load(owner)
     if not data:
+        if QUIZ_RE.search(message) or CARDS_RE.search(message) or SUMMARY_RE.search(message):
+            return ("I don't have any class notes yet 📓. Tell me what you're doing in class "
+                    "(\"in history we're learning about...\") or give me your notes, then I can quiz you!"), {}
         return None
+
+    def which_class():
+        for cm in CLASS_WORD_RE.finditer(message):
+            if found := store.find_class(owner, cm.group("cls")):
+                return found
+        return None
+
+    # 🎯 Quiz me / 🃏 flashcards / 📝 summary, from your notes.
+    if QUIZ_RE.search(message) or CARDS_RE.search(message) or SUMMARY_RE.search(message):
+        cls = which_class() or max(data, key=lambda k: data[k][-1]["time"])
+        text = "\n".join(n["text"] for n in data[cls])
+        if CARDS_RE.search(message):
+            cards = study.flashcards(text)
+            if cards:
+                return (f"🃏 Here are {len(cards)} flashcards from your **{cls}** notes. Tap one to flip it."), \
+                    {"class": cls, "cards": cards}
+        elif SUMMARY_RE.search(message):
+            points = study.summarize(text)
+            if points:
+                return f"📝 **{cls}** in a nutshell:\n" + "\n".join(f"- {p}" for p in points), {"class": cls}
+        else:
+            quiz = study.make_quiz(text)
+            if quiz:
+                return (f"🎯 Quiz time! {len(quiz)} questions from your **{cls}** notes. Good luck!"), \
+                    {"class": cls, "quiz": quiz}
+        return (f"Your **{cls}** notes are a bit short for that. Give me more notes "
+                f"(\"{cls.lower()} notes:\" and paste them, or attach a file) and try again!"), {"class": cls}
+
+    # 📅 What's due?
+    if DUE_ASK_RE.search(message):
+        cls = which_class()
+        items = [d for d in study.due_dates(data) if not cls or d["class"] == cls]
+        if items:
+            lines = [f"- **{d['class']} {d['task']}**: {dt_label(d['date'])} ({study.when_text(d['days'])})"
+                     for d in items[:8]]
+            return "📅 Coming up, from your notes:\n" + "\n".join(lines), {}
+        if cls or re.search(r"\b(due|tests?|homework)\b", message, re.I):
+            return ("Nothing coming up in your notes" + (f" for **{cls}**" if cls else "") +
+                    ". If you have a test, tell me, like \"history test on friday\" 📅"), {}
     if LIST_RE.search(message) and not ASK_RE.search(message):
         lines = [f"- **{k}**: {len(v)} note{'s' * (len(v) != 1)}, last one {when(v[-1]['time'])}"
                  for k, v in data.items()]

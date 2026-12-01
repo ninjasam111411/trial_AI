@@ -26,6 +26,7 @@ from style import FOLLOW_UPS, OPENERS, humanize, kind_for
 from agents import AGENTS, agent_for, public_list
 from files import search as search_files
 from encyclopedia import Encyclopedia
+import tools as quick_tools
 from research import is_personal, is_question, keywords as research_keywords
 
 MATCH_THRESHOLD = 0.72
@@ -466,6 +467,11 @@ class Brain:
             answer = letter_tools(message)
             if answer:
                 return done(answer, "letters", "english")
+
+        if agent in (None, "tools", "math"):
+            hit = quick_tools.run(message)
+            if hit:
+                return done(hit[0], "tool", "tools")
 
         if agent in (None, "math"):
             answer = calculate(message)

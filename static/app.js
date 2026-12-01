@@ -12,7 +12,8 @@ const SOURCES = {
   spelling: "spelling",
   letters: "letter counter",
   code: "your code",
-  tool: "tool result",
+  tool: "tool",
+  classes: "your notes",
   encyclopedia: "offline encyclopedia",
   learned: "learned from you",
   researched: "looked it up",
@@ -306,6 +307,7 @@ $("#export-chat").onclick = async () => {
 };
 
 function newChat() {
+  loadHome();
   currentId = null;
   thread.innerHTML = "";
   showAttached(null, true);
@@ -329,7 +331,8 @@ async function openChat(id) {
   for (const m of convo.messages) {
     if (m.role === "User") { addUser(m.message, m.corrected); lastUser = m.message; }
     else addBot(m.message, m.source, m.id, lastUser, m.rating, false,
-                { agent: m.agent, options: m.options, file: m.file, route: m.route });
+                { agent: m.agent, options: m.options, file: m.file, route: m.route,
+                  quiz: m.quiz, cards: m.cards });
   }
   document.body.classList.remove("side-open");
   loadChatList();
@@ -409,6 +412,8 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
     }
     body.append(card);
   }
+  if (extra.quiz && extra.quiz.length) body.append(quizCard(extra.quiz));
+  if (extra.cards && extra.cards.length) body.append(flashcardDeck(extra.cards));
   // A file Neural made for you.
   if (extra.file) {
     const f = el("div", "file-card");
@@ -580,7 +585,7 @@ async function sendMessage(text) {
     addReadAs(userMsg, data.corrected);
     addBot(data.answer, data.source, data.id, text, null, true,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
-             route: data.route });
+             route: data.route, quiz: data.quiz, cards: data.cards });
     pulseAgents(data.agent, data.consulted);
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
     if (wasResearch) setResearch(false);
@@ -1544,3 +1549,126 @@ async function renderMemories() {
   }
 }
 $("#memory-box").addEventListener("toggle", (e) => { if (e.target.open) renderMemories(); });
+
+
+// ---------- 🎯 Quiz card ----------
+function quizCard(quiz) {
+  const card = el("div", "quiz");
+  let i = 0, score = 0;
+  const show = () => {
+    card.innerHTML = "";
+    if (i >= quiz.length) {
+      const pct = Math.round((score / quiz.length) * 100);
+      const msg = pct === 100 ? "Perfect score! 🏆" : pct >= 80 ? "Great job! 🌟" : pct >= 50 ? "Not bad, keep going! 💪" : "Keep studying, you've got this! 📚";
+      card.append(el("div", "quiz-done", `${score} / ${quiz.length} · ${msg}`));
+      const again = el("button", "ghost", "↻ Try again");
+      again.type = "button";
+      again.onclick = () => { i = 0; score = 0; show(); };
+      card.append(again);
+      if (pct === 100) confetti(card);
+      return;
+    }
+    const q = quiz[i];
+    const head = el("div", "quiz-head");
+    head.append(el("span", "muted small", `Question ${i + 1} of ${quiz.length}`), el("span", "muted small", `Score ${score}`));
+    const bar = el("div", "quiz-bar"); const fill = el("div"); fill.style.width = (i / quiz.length) * 100 + "%"; bar.append(fill);
+    card.append(head, bar, el("div", "quiz-q", q.q));
+    const opts = el("div", "quiz-opts");
+    for (const o of q.options) {
+      const b = el("button", "quiz-opt", o);
+      b.type = "button";
+      b.onclick = () => {
+        opts.querySelectorAll("button").forEach((x) => {
+          x.disabled = true;
+          if (x.textContent === q.answer) x.classList.add("right");
+        });
+        if (o === q.answer) { score++; b.classList.add("right", "pop"); }
+        else b.classList.add("wrong");
+        card.append(el("div", "quiz-explain", (o === q.answer ? "✅ Correct! " : "❌ Not quite. ") + q.explain));
+        const next = el("button", "primary", i + 1 < quiz.length ? "Next →" : "See score");
+        next.type = "button";
+        next.onclick = () => { i++; show(); };
+        card.append(next);
+        next.focus();
+      };
+      opts.append(b);
+    }
+    card.append(opts);
+  };
+  show();
+  return card;
+}
+
+// ---------- 🃏 Flashcards ----------
+function flashcardDeck(cards) {
+  const deck = el("div", "flashdeck");
+  let i = 0;
+  const card = el("button", "flashcard");
+  card.type = "button";
+  const front = el("div", "face front"), back = el("div", "face back");
+  card.append(front, back);
+  const nav = el("div", "flash-nav");
+  const prev = el("button", "ghost", "←"), next = el("button", "ghost", "→"), count = el("span", "muted small");
+  prev.type = next.type = "button";
+  const show = () => {
+    card.classList.remove("flipped");
+    front.textContent = cards[i].front;
+    back.textContent = cards[i].back;
+    count.textContent = `${i + 1} / ${cards.length} · tap to flip`;
+  };
+  card.onclick = () => card.classList.toggle("flipped");
+  prev.onclick = () => { i = (i - 1 + cards.length) % cards.length; show(); };
+  next.onclick = () => { i = (i + 1) % cards.length; show(); };
+  nav.append(prev, count, next);
+  deck.append(card, nav);
+  show();
+  return deck;
+}
+
+function confetti(parent) {
+  const box = el("div", "confetti");
+  const colors = ["#a78bfa", "#38bdf8", "#4ade80", "#facc15", "#f472b6"];
+  for (let k = 0; k < 40; k++) {
+    const p = el("i");
+    p.style.left = Math.random() * 100 + "%";
+    p.style.background = colors[k % colors.length];
+    p.style.animationDelay = Math.random() * 0.4 + "s";
+    p.style.transform = `rotate(${Math.random() * 360}deg)`;
+    box.append(p);
+  }
+  parent.append(box);
+  setTimeout(() => box.remove(), 2500);
+}
+
+// ---------- 🏠 Home screen ----------
+async function loadHome() {
+  let h;
+  try { h = await api("/api/home"); } catch { return; }
+  $("#empty h1").textContent = `${h.hello}! I'm Neural.`;
+  const up = $("#coming-up");
+  up.innerHTML = "";
+  up.hidden = !h.due.length;
+  if (h.due.length) {
+    up.append(el("div", "up-title", "📅 Coming up"));
+    for (const d of h.due) {
+      const row = el("button", "up-row");
+      row.type = "button";
+      row.append(el("b", "", `${d.class} ${d.task}`), el("span", d.days <= 2 ? "soon" : "muted", `${d.label} · ${d.when}`));
+      row.onclick = () => sendMessage(`Quiz me on ${d.class.toLowerCase()}`);
+      up.append(row);
+    }
+  }
+  // Ideas made for you go first; the rest of the 6 slots are the usual suggestions.
+  const box = $(".suggestions");
+  box.querySelectorAll(".idea").forEach((b) => b.remove());
+  const defaults = [...box.children];
+  h.ideas.slice().reverse().forEach((idea) => {
+    const b = el("button", "idea");
+    b.type = "button";
+    b.append(el("span", "", idea.emoji), el("b", "", idea.title), el("small", "", idea.ask));
+    b.onclick = () => sendMessage(idea.ask);
+    box.prepend(b);
+  });
+  defaults.forEach((c, k) => (c.hidden = k >= 6 - h.ideas.length));
+}
+loadHome();
