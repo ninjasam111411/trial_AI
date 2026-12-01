@@ -198,9 +198,34 @@ def chat():
     memory.add_message(cid, "User", message, corrected=result["corrected"])
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
-                       options=result.get("options"), file=result.get("file"))
+                       options=result.get("options"), file=result.get("file"),
+                       quiz=result.get("quiz"), cards=result.get("cards"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+# ---- 🏠 Home screen: what's coming up, and ideas made for you ---------------
+@app.get("/api/home")
+def home_screen():
+    import datetime as dt
+    import study
+    data = class_store.load(g.uid)
+    hour = dt.datetime.now().hour
+    hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    due = study.due_dates(data)[:4]
+    for d in due:
+        d["label"] = classes.dt_label(d["date"])
+        d["when"] = study.when_text(d["days"])
+    ideas = []
+    if due:
+        ideas.append({"emoji": "🎯", "title": f"Study for {due[0]['class']}",
+                      "ask": f"Quiz me on {due[0]['class'].lower()}"})
+    for cls in sorted(data, key=lambda k: -data[k][-1]["time"]):
+        if len(ideas) >= 2:
+            break
+        if not any(cls.lower() in i["ask"] for i in ideas):
+            ideas.append({"emoji": "🃏", "title": f"{cls} flashcards", "ask": f"Flashcards for {cls.lower()}"})
+    return jsonify({"hello": hello, "due": due, "ideas": ideas, "classes": len(data)})
 
 
 # ---- 🔌 MCP tools -----------------------------------------------------------

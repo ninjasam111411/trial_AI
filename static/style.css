@@ -521,3 +521,44 @@ body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI"
 .class-note { padding: 8px 0; border-top: 1px solid var(--border, #2a2a33); white-space: pre-wrap; }
 .file-btn { display: inline-flex; align-items: center; padding: 8px 14px; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--border, #2a2a33); }
+
+/* 🎯 quiz */
+.quiz { margin-top: 10px; padding: 14px; border: 1px solid var(--border, #2a2a33); border-radius: 14px; display: grid; gap: 10px;
+  background: rgba(139, 92, 246, .05); position: relative; overflow: hidden; max-width: 560px; }
+.quiz-head { display: flex; justify-content: space-between; }
+.quiz-bar { height: 4px; background: var(--border, #2a2a33); border-radius: 4px; overflow: hidden; }
+.quiz-bar div { height: 100%; background: linear-gradient(90deg, #8b5cf6, #38bdf8); transition: width .3s; }
+.quiz-q { font-weight: 600; line-height: 1.45; }
+.quiz-opts { display: grid; gap: 6px; }
+.quiz-opt { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border, #2a2a33);
+  background: transparent; color: inherit; font: inherit; cursor: pointer; transition: background .15s, border-color .15s; }
+.quiz-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(139, 92, 246, .08); }
+.quiz-opt.right { border-color: #22c55e; background: rgba(34, 197, 94, .15); }
+.quiz-opt.wrong { border-color: #ef4444; background: rgba(239, 68, 68, .12); }
+.quiz-explain { font-size: 14px; opacity: .9; }
+.quiz-done { font-size: 18px; font-weight: 700; }
+.quiz .primary, .quiz .ghost { justify-self: start; }
+/* 🃏 flashcards */
+.flashdeck { margin-top: 10px; display: grid; gap: 8px; max-width: 460px; }
+.flashcard { position: relative; height: 170px; perspective: 900px; border: 0; background: none; padding: 0; cursor: pointer;
+  color: inherit; font: inherit; }
+.flashcard .face { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 18px; border-radius: 16px; border: 1px solid var(--border, #2a2a33); backface-visibility: hidden;
+  transition: transform .5s; font-size: 17px; line-height: 1.4; }
+.flashcard .front { background: linear-gradient(135deg, rgba(139, 92, 246, .18), rgba(56, 189, 248, .1)); font-weight: 600; }
+.flashcard .back { background: linear-gradient(135deg, rgba(74, 222, 128, .15), rgba(56, 189, 248, .08)); transform: rotateY(180deg); }
+.flashcard.flipped .front { transform: rotateY(180deg); }
+.flashcard.flipped .back { transform: rotateY(360deg); }
+.flash-nav { display: flex; align-items: center; justify-content: space-between; }
+/* 🎉 */
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; width: 7px; height: 12px; border-radius: 2px; animation: fall 1.8s ease-in forwards; }
+@keyframes fall { to { top: 110%; opacity: 0; transform: rotate(540deg); } }
+/* 🏠 coming up */
+.coming-up { margin: 4px auto 18px; max-width: 520px; width: 100%; display: grid; gap: 6px; }
+.up-title { font-weight: 700; text-align: left; }
+.up-row { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--border, #2a2a33); background: transparent; color: inherit; font: inherit; }
+.up-row:hover { border-color: #8b5cf6; }
+.up-row .soon { color: #f59e0b; font-weight: 600; }
+@media (min-width: 980px) { .suggestions { grid-template-columns: repeat(3, 1fr); } }

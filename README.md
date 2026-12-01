@@ -103,6 +103,17 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## 🎯 Study tools
+
+From your class notes: **"quiz me on history"** (a quiz you tap through, with a score and confetti for
+100%), **"flashcards for science"** (tap to flip), **"summarize my history notes"**, and **"what's due?"**.
+Tests and homework in your notes ("test on friday") show up on the home screen under 📅 Coming up.
+
+## 🛠️ Quick tools
+
+"what day is it", "how many days until christmas", "convert 5 miles to km", "100 f to c",
+"flip a coin", "roll two dice", "random number between 1 and 100", "pick pizza, tacos or sushi".
+
 ## 💡 Neural controls its own memory
 
 Say "forget that" or "remove this memory" (or paste the answer) and it forgets it. A 👎 on something it
