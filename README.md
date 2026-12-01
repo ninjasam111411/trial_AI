@@ -103,6 +103,16 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## 🔌 Auto-connect MCP (Roblox Studio and more)
+
+Neural finds MCP servers on your computer by itself and keeps them connected: Roblox Studio's built-in
+server, plus anything set up in Claude Desktop, Claude Code or Cursor (Blender, for example). For Roblox,
+turn on **Assistant settings → MCP Servers → Enable Studio as MCP server** in Studio once.
+
+Then just chat: "what tools do you have?", "run in roblox: print(workspace.Name)", "what's open in roblox
+studio?", or "use get_studio_state". Chat tools only run for someone on the same computer. Turn off
+auto-connect with `NEURAL_MCP_AUTO=0`. Removing a found server keeps it removed.
+
 ## 🎯 Study tools
 
 From your class notes: **"quiz me on history"** (a quiz you tap through, with a score and confetti for

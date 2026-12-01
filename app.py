@@ -24,6 +24,7 @@ from flask import Flask, Response, g, jsonify, render_template, request
 
 import classes
 import files
+import mcp_chat
 import mcp_client
 import memory
 import research
@@ -151,8 +152,14 @@ def chat():
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
-    class_hit = None
-    if agent in (None, "classes") and not FORGET_RE.search(message):
+    tool_hit = None
+    if MCP_ON and agent in (None, "tools") and request.remote_addr in ("127.0.0.1", "::1"):
+        try:
+            tool_hit = mcp_chat.respond(mcp, message)
+        except Exception as e:  # noqa: BLE001
+            tool_hit = f"🔌 The tool hit a problem: {e}"
+    class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
+    if not class_hit and agent in (None, "classes") and not FORGET_RE.search(message):
         try:
             class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes")
         except Exception as e:  # noqa: BLE001
@@ -161,7 +168,7 @@ def chat():
         answer, extra = class_hit
         result = {"answer": answer, "source": "classes", "agent": "classes", "corrected": None,
                   "consulted": [], **extra}
-        if agent == "classes":
+        if agent in ("classes", "tools"):
             result["route"] = None
     else:
         result = brain.respond(message, memory.history(cid, 6), style=style, agent=agent, files=docs)
@@ -231,6 +238,17 @@ def home_screen():
 # ---- 🔌 MCP tools -----------------------------------------------------------
 MCP_ON = os.environ.get("NEURAL_MCP", "1") == "1"
 mcp = mcp_client.MCPManager()
+if MCP_ON and os.environ.get("NEURAL_MCP_AUTO", "1") == "1":
+    # Find MCP servers on this computer (Roblox Studio, Claude Desktop's, ...) and keep them connected.
+    def _mcp_start():
+        try:
+            added = mcp.auto_setup()
+            if added:
+                print(f"[mcp] Found and added: {', '.join(added)}")
+        except Exception as e:  # noqa: BLE001
+            print(f"[mcp] Couldn't look for servers: {e}")
+        mcp.keep_connected()
+    threading.Thread(target=_mcp_start, daemon=True).start()
 
 
 def local_only():
@@ -242,11 +260,20 @@ def local_only():
     return None
 
 
+@app.post("/api/mcp/discover")
+def mcp_discover():
+    if (blocked := local_only()):
+        return blocked
+    added = mcp.auto_setup()
+    threading.Thread(target=mcp.connect_all, daemon=True).start()
+    return jsonify({"ok": True, "added": added})
+
+
 @app.get("/api/mcp")
 def mcp_status():
     if (blocked := local_only()):
         return blocked
-    return jsonify({"servers": mcp.status(),
+    return jsonify({"servers": mcp.status(connect=request.args.get("connect") == "1"),
                     "neural_server": {"mcpServers": {"neural": mcp_client.neural_server_spec()}}})
 
 

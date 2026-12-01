@@ -1401,20 +1401,21 @@ async function openTools() {
   const mine = ++toolsRender;  // only the newest refresh gets drawn
   if (!list.children.length) list.innerHTML = "<div class='muted small'>Connecting to your servers...</div>";
   let data;
-  try { data = await api("/api/mcp"); }
+  try { data = await api("/api/mcp?connect=1"); }
   catch (err) { list.innerHTML = ""; list.append(el("div", "muted", err.message)); return; }
   if (mine !== toolsRender) return;
   $("#neural-mcp-config").textContent = JSON.stringify(data.neural_server, null, 2);
   list.innerHTML = "";
   if (!data.servers.length) {
-    list.append(el("div", "muted small", "No servers yet. Add one below. Tip: \"Try it: connect Neural to itself\" is a quick way to see how it works."));
+    list.append(el("div", "muted small", "No servers yet. Press 🔍 Find my MCP servers, or add one below. For Roblox, first turn on Assistant settings → MCP Servers → Enable Studio as MCP server in Roblox Studio."));
     $("#tools-add").open = true;
   }
   for (const s of data.servers) {
     const box = el("div", "server-box");
     const head = el("div", "server-head");
     head.append(el("span", "dot " + (s.ok ? "ok" : "bad")), el("b", "", s.name),
-                el("span", "muted small", s.ok ? `${s.tools.length} tools` : s.error));
+                el("span", "muted small", (s.ok ? `${s.tools.length} tools` : s.error) +
+                   (s.spec.found_in ? ` · found in ${s.spec.found_in}` : "")));
     const rm = el("button", "link", "Remove");
     rm.onclick = async () => {
       if (!confirm(`Remove ${s.name}?`)) return;
@@ -1672,3 +1673,14 @@ async function loadHome() {
   defaults.forEach((c, k) => (c.hidden = k >= 6 - h.ideas.length));
 }
 loadHome();
+
+$("#mcp-discover").onclick = async () => {
+  const b = $("#mcp-discover");
+  b.disabled = true; b.textContent = "🔍 Looking...";
+  try {
+    const r = await api("/api/mcp/discover", { method: "POST" });
+    toast(r.added.length ? `🔌 Found ${r.added.join(", ")}` : "No new MCP servers found", r.added.length ? "good" : undefined);
+    setTimeout(openTools, r.added.length ? 2500 : 0);
+  } catch (err) { toast(err.message, "bad"); }
+  b.disabled = false; b.textContent = "🔍 Find my MCP servers";
+};
