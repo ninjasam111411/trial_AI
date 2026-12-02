@@ -238,7 +238,7 @@ function dropOrb(orb) { if (orb) { orb.destroy(); orbs.delete(orb); } }
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
   $("#theme").innerHTML = "";
-  $("#theme").append(icon(t === "dark" ? "sun" : "moon"), t === "dark" ? " Light mode" : " Dark mode");
+  $("#theme").append(icon(t === "dark" ? "sun" : "moon", 15), t === "dark" ? " Light mode" : " Dark mode");
   store.set("neural-theme", t);
   orbs.forEach((o) => o.setDark(t !== "light"));
 }
@@ -701,16 +701,16 @@ function showTab(tab) {
   if (tab === "memory") renderMemories();
   if (tab === "backup") renderCloud();
   if (tab === "updates") refreshUpdate();
+  if (tab === "apps") loadTools();
 }
 document.querySelectorAll("#brain-modal .tab-btn").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
 function openBrain(tab) {
   modal.hidden = false;
   document.body.classList.remove("side-open");
-  showTab(tab || (store.get("neural-brain-tab") === "settings" ? "overview" : store.get("neural-brain-tab")) || "overview");
+  showTab(tab || "settings");
   refreshStats();
   refreshUpdate();
 }
-$("#open-brain").onclick = () => openBrain();
 $("#open-settings").onclick = () => openBrain("settings");
 modal.addEventListener("click", (e) => {
   if (e.target === modal || e.target.closest("[data-close]")) modal.hidden = true;
@@ -1419,7 +1419,7 @@ function setResearch(on) {
 $("#pm-research").onclick = () => { closePlus(); setResearch(!researchNext); input.focus(); };
 
 // ---------- 🔌 Tools (MCP) ----------
-const toolsModal = $("#tools-modal");
+// (Apps & tools now lives in a tab of the Settings window)
 
 function toolForm(server, tool) {
   const card = el("div", "tool-card");
@@ -1471,9 +1471,8 @@ function toolForm(server, tool) {
 }
 
 let toolsRender = 0;
-async function openTools() {
-  toolsModal.hidden = false;
-  document.body.classList.remove("side-open");
+function openTools() { openBrain("apps"); }
+async function loadTools() {
   const list = $("#tools-list");
   const mine = ++toolsRender;  // only the newest refresh gets drawn
   if (!list.children.length) list.innerHTML = "<div class='muted small'>Connecting to your servers...</div>";
@@ -1521,10 +1520,7 @@ $("#mcp-add-neural").onclick = async () => {
   const spec = data.neural_server.mcpServers.neural;
   addServer("neural-self", spec.command, spec.args);
 };
-$("#open-tools").onclick = openTools;
-toolsModal.addEventListener("click", (e) => {
-  if (e.target === toolsModal || e.target.closest("[data-close]")) toolsModal.hidden = true;
-});
+
 
 // ---------- keyboard shortcuts ----------
 $("#kbd-new").textContent = (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ") + "⇧O";
@@ -1968,4 +1964,4 @@ $("#cloud-disconnect").onclick = async () => {
   renderCloud();
 };
 $("#cloud-auto").onchange = (e) => api("/api/cloud/settings", { method: "POST", body: JSON.stringify({ auto: e.target.checked }) });
-$("#open-brain").addEventListener("click", renderCloud);
+
