@@ -103,6 +103,14 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## ✨ Fast updates
+
+Neural asks GitHub "anything new?" every 2 minutes (a tiny request that doesn't use up GitHub's limits)
+and downloads only the files that changed. Turn on **✨ Update automatically** (Brain panel, or in the
+update bar) and it installs new versions by itself when you're not chatting or training, then shows
+"✨ Neural updated". **Undo last update** always works. Claude can also make it update right away
+with the `update_neural` MCP tool.
+
 ## 🔌 Auto-connect MCP (Roblox Studio and more)
 
 Neural finds MCP servers on your computer by itself and keeps them connected: Roblox Studio's built-in

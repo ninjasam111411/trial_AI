@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
 
 import json
@@ -135,8 +136,12 @@ def export_chats():
 
 
 # ---- Chat ----------------------------------------------------------------
+last_chat = [0.0]
+
+
 @app.post("/api/chat")
 def chat():
+    last_chat[0] = time.time()
     data = request.get_json(silent=True) or {}
     message = str(data.get("message", "")).strip()
     cid = str(data.get("conversation_id") or "")
@@ -767,6 +772,28 @@ def update_apply():
     return jsonify({"ok": True})
 
 
+@app.post("/api/update/auto")
+def update_auto():
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    updater.set_auto((request.get_json(silent=True) or {}).get("auto"))
+    return jsonify(updater.state)
+
+
+@app.post("/api/update/now")
+def update_now():
+    """Check GitHub and install right away (used by Claude through MCP)."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Only from this computer."}), 403
+    updater.check()
+    if not updater.state["available"]:
+        return jsonify({"ok": True, "updated": False, "message": "Already up to date."})
+    if training["running"]:
+        return jsonify({"error": "Neural is training. Try again when it's done."}), 409
+    updater.apply_async(restart)
+    return jsonify({"ok": True, "updated": True, "message": updater.state["message"]})
+
+
 @app.post("/api/update/undo")
 def update_undo():
     if not is_admin():
@@ -789,7 +816,7 @@ def autotrain_if_needed():
 
 
 if __name__ == "__main__":
-    updater.start_background_checks()
+    updater.start_background_checks(restart, busy_fn=lambda: training["running"] or time.time() - last_chat[0] < 90)
     autotrain_if_needed()
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 5000))

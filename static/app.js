@@ -858,11 +858,36 @@ function showUpdate(u) {
   $("#check-updates").hidden = !u.enabled;
   $("#panel-update").hidden = !(u.available && !u.applying);
   $("#undo-update").hidden = !u.can_undo;
+  for (const box of document.querySelectorAll(".auto-update")) box.checked = !!u.auto;
+  document.querySelectorAll(".auto-update-row").forEach((r) => (r.hidden = !u.enabled));
 }
+document.querySelectorAll(".auto-update").forEach((box) => {
+  box.onchange = async () => {
+    try {
+      showUpdate(await api("/api/update/auto", { method: "POST", body: JSON.stringify({ auto: box.checked }) }));
+      toast(box.checked ? "✨ Neural will update itself from now on" : "Neural will ask before updating", "good");
+      if (box.checked && updateState.available) applyUpdate();
+    } catch (err) { toast(err.message, "bad"); box.checked = !box.checked; }
+  };
+});
 
 async function refreshUpdate() {
-  try { showUpdate(await api("/api/update")); } catch {}
+  try {
+    const u = await api("/api/update");
+    showUpdate(u);
+    if (u.applying && !followingUpdate) {  // it's updating itself
+      followingUpdate = true;
+      updateBar.hidden = false;
+      followUpdate();
+    }
+    if (u.just_updated && store.get("neural-updated-toast") !== u.just_updated.commit) {
+      store.set("neural-updated-toast", u.just_updated.commit);
+      toast(`✨ Neural updated: ${u.just_updated.message}`, "good");
+    }
+  } catch {}
 }
+let followingUpdate = false;
+setInterval(refreshUpdate, 60000);  // new versions show up within a couple of minutes
 
 async function waitForRestart(bootId) {
   $("#update-stage").textContent = "Restarting...";
