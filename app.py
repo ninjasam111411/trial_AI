@@ -25,6 +25,7 @@ import uuid
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
 import classes
+import cloud
 import files
 import mcp_chat
 import mcp_client
@@ -889,11 +890,118 @@ def update_undo():
     return jsonify({"ok": True})
 
 
+# ---- ☁️ Cloud backup (Supabase) ---------------------------------------------
+def _cloud_guard():
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Cloud backup can only be set up on this computer."}), 403
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    return None
+
+
+@app.get("/api/cloud")
+def cloud_status():
+    return jsonify(cloud.public_status())
+
+
+@app.post("/api/cloud/connect")
+def cloud_connect():
+    if (blocked := _cloud_guard()):
+        return blocked
+    data = request.get_json(silent=True) or {}
+    if not data.get("url") or not data.get("key"):
+        return jsonify({"error": "Paste your Project URL and secret key."}), 400
+    try:
+        man = cloud.connect(data["url"], data["key"])
+    except cloud.CloudError as e:
+        return jsonify({"error": str(e)}), 400
+    found = None
+    if man:
+        found = {"time": man["time"], "files": len(man["files"]),
+                 "has_model": "chatbot.pt" in man["files"],
+                 "size": sum(f["size"] for f in man["files"].values())}
+    return jsonify({"ok": True, "backup": found, "status": cloud.public_status()})
+
+
+def _cloud_run(kind):
+    def job():
+        try:
+            if kind == "restore":
+                stop_training()
+                cloud.restore()
+                brain.reload_model()
+                brain.reload_knowledge()
+                threading.Thread(target=mcp.connect_all, daemon=True).start()
+                cloud.status["stage"] = "done-restore"
+            else:
+                cloud.backup(force=kind == "full")
+                cloud.status["stage"] = "done-backup"
+        except Exception as e:  # noqa: BLE001
+            cloud.status["error"] = str(e)
+    threading.Thread(target=job, daemon=True).start()
+
+
+@app.post("/api/cloud/backup")
+def cloud_backup():
+    if (blocked := _cloud_guard()):
+        return blocked
+    if cloud.status["busy"]:
+        return jsonify({"error": "Already working on it."}), 409
+    _cloud_run("backup")
+    return jsonify({"ok": True})
+
+
+@app.post("/api/cloud/restore")
+def cloud_restore():
+    if (blocked := _cloud_guard()):
+        return blocked
+    if cloud.status["busy"]:
+        return jsonify({"error": "Already working on it."}), 409
+    _cloud_run("restore")
+    return jsonify({"ok": True})
+
+
+@app.post("/api/cloud/adopt")
+def cloud_adopt():
+    """After a restore: this browser becomes "you" from the old computer, so your chats
+    and class notes show up here too."""
+    if (blocked := _cloud_guard()):
+        return blocked
+    counts = {}
+    for c in memory._load().values():
+        if c.get("owner"):
+            counts[c["owner"]] = counts.get(c["owner"], 0) + len(c.get("messages", []))
+    for f in classes.CLASSES_DIR.glob("*.json"):
+        counts[f.stem] = counts.get(f.stem, 0) + 50
+    best = max(counts, key=counts.get) if counts else None
+    if best and UID_RE.match(best) and best != g.uid:
+        g.uid, g.new_uid = best, True  # the cookie gets set on the way out
+        return jsonify({"ok": True, "switched": True})
+    return jsonify({"ok": True, "switched": False})
+
+
+@app.post("/api/cloud/settings")
+def cloud_settings():
+    if (blocked := _cloud_guard()):
+        return blocked
+    data = request.get_json(silent=True) or {}
+    if data.get("disconnect"):
+        cloud.CONFIG_FILE.unlink(missing_ok=True)
+    elif "auto" in data:
+        cloud.save_config({**cloud.load_config(), "auto": bool(data["auto"])})
+    return jsonify(cloud.public_status())
+
+
 def autotrain_if_needed():
     """First run with no model yet: train a tiny starter model in the background.
     Neural still answers from its knowledge while it trains."""
     # Only when there's no model file at all. If one exists (even from a
     # training run that was stopped early), use it instead of starting over.
+    if not MODEL_FILE.exists() and cloud.configured():
+        # A new computer with cloud backup set up: download the model instead of retraining.
+        print("  No model here, but there's a cloud backup - restoring it...")
+        _cloud_run("restore")
+        return
     if not MODEL_FILE.exists() and not training["running"] \
             and os.environ.get("NEURAL_AUTOTRAIN", "1") == "1":
         print("  No neural network yet - training a starter model in the background...")
@@ -904,6 +1012,7 @@ def autotrain_if_needed():
 if __name__ == "__main__":
     updater.start_background_checks(restart, busy_fn=lambda: training["running"] or time.time() - last_chat[0] < 90)
     autotrain_if_needed()
+    cloud.start_auto_backup(is_busy=lambda: training["running"])
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 5000))
     if host == "127.0.0.1" and not os.environ.get("NO_BROWSER") and not os.environ.get("NEURAL_RESTARTED"):

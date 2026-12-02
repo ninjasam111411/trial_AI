@@ -1876,3 +1876,74 @@ function actionCard(action, old) {
   if (old) finish(action.label, "muted");
   return card;
 }
+
+
+// ---------- ☁️ Cloud backup ----------
+function ago(t) {
+  const m = Math.round((Date.now() / 1000 - t) / 60);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+}
+let cloudPoll = null;
+async function renderCloud() {
+  let c;
+  try { c = await api("/api/cloud"); } catch { return; }
+  $("#cloud-setup").hidden = c.configured;
+  $("#cloud-ready").hidden = !c.configured;
+  $("#cloud-auto").checked = c.auto !== false;
+  const host = (c.url || "").replace(/^https?:\/\//, "");
+  $("#cloud-info").textContent = c.configured
+    ? `Connected to ${host}. ` + (c.last_backup ? `Last backup ${ago(c.last_backup)} (${(c.last_size / 1e6).toFixed(1)} MB).` : "No backup yet.")
+    : "";
+  $("#cloud-backup").disabled = $("#cloud-restore").disabled = c.busy;
+  $("#cloud-stage").textContent = c.error ? "⚠️ " + c.error : c.busy ? "⏳ " + c.stage + "..." : "";
+  if (c.busy && !cloudPoll) cloudPoll = setInterval(renderCloud, 1000);
+  if (!c.busy && cloudPoll) {
+    clearInterval(cloudPoll); cloudPoll = null;
+    if (!c.error && (c.stage === "done-restore" || lastCloudJob === "restore")) {
+      toast("☁️ Restored! Neural is back to normal.", "good");
+      try {  // your old chats and class notes follow you to this browser
+        const r = await api("/api/cloud/adopt", { method: "POST" });
+        if (r.switched) setTimeout(() => location.reload(), 1200);
+      } catch {}
+    } else if (!c.error) toast("☁️ Backed up", "good");
+    lastCloudJob = null;
+    refreshStats();
+  }
+}
+let lastCloudJob = null;
+$("#cloud-connect").onclick = async () => {
+  const b = $("#cloud-connect");
+  b.disabled = true; b.textContent = "Connecting...";
+  try {
+    const r = await api("/api/cloud/connect", { method: "POST",
+      body: JSON.stringify({ url: $("#cloud-url").value, key: $("#cloud-key").value }) });
+    $("#cloud-key").value = "";
+    if (r.backup && confirm(`Found a backup from ${ago(r.backup.time)} (${r.backup.files} files, ${(r.backup.size / 1e6).toFixed(0)} MB` +
+                            `${r.backup.has_model ? ", with your trained model" : ""}). Restore it onto this computer now?`)) {
+      lastCloudJob = "restore";
+      await api("/api/cloud/restore", { method: "POST" });
+    } else if (!r.backup) {
+      lastCloudJob = "backup";
+      await api("/api/cloud/backup", { method: "POST" });  // first backup right away
+    }
+    toast("☁️ Connected to Supabase", "good");
+  } catch (err) { toast(err.message, "bad"); }
+  b.disabled = false; b.textContent = "Connect";
+  renderCloud();
+};
+$("#cloud-backup").onclick = async () => {
+  try { lastCloudJob = "backup"; await api("/api/cloud/backup", { method: "POST" }); } catch (err) { toast(err.message, "bad"); }
+  renderCloud();
+};
+$("#cloud-restore").onclick = async () => {
+  if (!confirm("Download the cloud backup onto this computer? Files here that are different get replaced by the backup.")) return;
+  try { lastCloudJob = "restore"; await api("/api/cloud/restore", { method: "POST" }); } catch (err) { toast(err.message, "bad"); }
+  renderCloud();
+};
+$("#cloud-disconnect").onclick = async () => {
+  if (!confirm("Disconnect cloud backup on this computer? Your backup stays in Supabase.")) return;
+  await api("/api/cloud/settings", { method: "POST", body: JSON.stringify({ disconnect: true }) });
+  renderCloud();
+};
+$("#cloud-auto").onchange = (e) => api("/api/cloud/settings", { method: "POST", body: JSON.stringify({ auto: e.target.checked }) });
+$("#open-brain").addEventListener("click", renderCloud);

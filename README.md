@@ -103,6 +103,14 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## ☁️ Cloud backup (Supabase): no retraining on a new computer
+
+Brain panel → **☁️ Cloud backup**. Make a free project at supabase.com, paste its **Project URL** and a
+**secret key** (Project Settings → API Keys, starts with `sb_secret_`). Neural backs up your trained model and
+everything it learned (taught answers, memories, class notes, chats, apps, settings) every 30 minutes, uploading
+only what changed. On a new or loaner computer, connect the same project and press **Restore**: the model and
+your chats and notes come back, with no retraining. The key is saved only on that computer (`saved/cloud.json`).
+
 ## 🎞️ Slides, ❓ question cards and 🖥️ screen control
 
 - **Slides:** "make slides about volcanoes" or "make slides from my history notes" builds a deck in the chat.
