@@ -169,7 +169,8 @@ class BaseModel:
                      "context": min(cfg.max_position_embeddings, 8192), "vocab": cfg.vocab_size}
 
     def generate(self, message, history=(), max_tokens=220, temperature=0.6):
-        msgs = [{"role": "system", "content": SYSTEM}]
+        import focus
+        msgs = [{"role": "system", "content": focus.SYSTEM if getattr(self, "focus", False) else SYSTEM}]
         for h in list(history)[-6:]:
             msgs.append({"role": "user" if h["role"] == "User" else "assistant", "content": h["message"]})
         msgs.append({"role": "user", "content": message})

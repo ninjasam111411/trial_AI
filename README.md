@@ -108,6 +108,13 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## ⚡ Focus mode (ADHD-friendly)
+
+Settings (or ＋ → style) → **⚡ Focus mode**. Answers lead with the answer, "first/then/finally" becomes
+numbered steps, long paragraphs become short lines, and filler like "Great question!" or "Hope this helps!"
+is cut. The smart base model gets matching instructions. Based on the rules in
+[i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayoub Ghriss (MIT License).
+
 ## ☁️ Cloud backup (Supabase): no retraining on a new computer
 
 Brain panel → **☁️ Cloud backup**. Make a free project at supabase.com, paste its **Project URL** and a
