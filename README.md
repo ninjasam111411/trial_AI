@@ -62,9 +62,14 @@ downloaded model. It comes with a chat app that runs in your browser and
 ## Start it
 
 **Windows:** double-click `start.bat`
-**Mac:** double-click `start.command` (the first time, macOS may block it:
-right-click it, choose **Open**, then **Open** again). You need Python 3 from
-python.org. On Apple Silicon Macs, training uses the Mac's GPU automatically.
+**Mac (no admin needed):** open Terminal and paste:
+
+    curl -fsSL https://raw.githubusercontent.com/ninjasam111411/trial_AI/main/install-mac.sh | bash
+
+It installs Neural into `~/Neural` and starts it. After that, double-click `~/Neural/start.command`.
+It gets its own Python with **uv** (in your user folder), so you don't need Python or an admin password.
+Already downloaded the ZIP? In Terminal type `bash `, drag `start.command` into the window, and press Enter.
+On Apple Silicon Macs, training uses the Mac's GPU automatically.
 **Linux:** run `./start.sh`
 
 The first run installs everything (a few minutes) and opens Neural at
