@@ -22,6 +22,7 @@
     </div>
     <nav id="chat-list"></nav>
     <div class="side-bottom">
+      <button id="open-settings" class="side-btn"><span data-icon="settings"></span> Settings</button>
       <button id="open-classes" class="side-btn"><span data-icon="classes"></span> Classes</button>
       <button id="open-agents" class="side-btn"><span data-icon="agents"></span> Agents</button>
       <button id="open-tools" class="side-btn"><span data-icon="tools"></span> Tools (MCP)</button>
@@ -110,12 +111,25 @@
   </main>
 
   <div id="brain-modal" class="modal" hidden>
-    <div class="modal-card">
+    <div class="modal-card brain-card">
       <div class="modal-head">
-        <h2>🧠 Neural's brain</h2>
+        <h2><span data-icon="brain" data-size="20"></span> Neural</h2>
         <button class="icon-btn" data-close aria-label="Close">✕</button>
       </div>
-      <div id="model-card" class="model-card"></div>
+      <div class="brain-layout">
+        <nav class="tab-nav">
+          <button class="tab-btn" data-tab="settings" type="button"><span data-icon="settings" data-size="16"></span> Settings</button>
+          <button class="tab-btn" data-tab="overview" type="button"><span data-icon="brain" data-size="16"></span> Model</button>
+          <button class="tab-btn" data-tab="smart" type="button"><span data-icon="spark" data-size="16"></span> Smart model</button>
+          <button class="tab-btn" data-tab="training" type="button"><span data-icon="neural" data-size="16"></span> Training</button>
+          <button class="tab-btn" data-tab="memory" type="button"><span data-icon="memory" data-size="16"></span> Memory</button>
+          <button class="tab-btn" data-tab="encyclopedia" type="button"><span data-icon="wiki" data-size="16"></span> Encyclopedia</button>
+          <button class="tab-btn" data-tab="backup" type="button"><span data-icon="download" data-size="16"></span> Cloud backup</button>
+          <button class="tab-btn" data-tab="updates" type="button"><span data-icon="clock" data-size="16"></span> Updates</button>
+        </nav>
+        <div class="tab-panes">
+        <section class="tab-pane" data-pane="settings" hidden>
+          <h3 class="pane-title">Settings</h3>
       <label class="style-toggle">
         <input type="checkbox" id="research" checked>
         <span><b>Look things up when I don't know</b><br><span class="muted small">Searches Wikipedia, answers in the chat, and remembers it. Never sends personal questions. Needs internet (waits if you're offline).</span></span>
@@ -133,13 +147,28 @@
         <span><b>⚡ Focus mode (ADHD-friendly)</b><br><span class="muted small">Answer first, steps numbered, no filler or
           tangents. Based on <a href="https://github.com/ayghri/i-have-adhd" target="_blank" rel="noopener">i-have-adhd</a> (MIT).</span></span>
       </label>
+
+        </section>
+        <section class="tab-pane" data-pane="overview" hidden>
+          <h3 class="pane-title">Model</h3>
+      <div id="model-card" class="model-card"></div>
       <div id="stats" class="stats"></div>
-      <details id="memory-box" class="memory-box">
-        <summary>💡 What I remember <span id="memory-count" class="muted small"></span></summary>
-        <p class="muted small">Things people taught me and things I looked up. ✕ to forget one, or say "forget that" in chat.
-          I also clean out my own mistakes, and a 👎 on something I remembered makes me forget it.</p>
-        <div id="memory-list" class="memory-list"></div>
-      </details>
+
+        </section>
+        <section class="tab-pane" data-pane="smart" hidden>
+          <h3 class="pane-title">Smart model</h3>
+      <div class="big-box">
+        <h3>⚡ Smart base model <span class="pill">best for laptops</span></h3>
+        <p class="muted small">Starts Neural from a small open model (SmolLM2, Apache 2.0) that was already trained on
+          trillions of words, far more than a laptop could ever read. It's shrunk to 8-bit so it's light and fast.
+          Downloads once, then works fully offline. Your agents, encyclopedia and teaching all still work on top.</p>
+        <div id="base-plans" class="big-plans"></div>
+        <button id="base-own" class="link" hidden>Use my own self-trained model instead</button>
+      </div>
+
+        </section>
+        <section class="tab-pane" data-pane="training" hidden>
+          <h3 class="pane-title">Training</h3>
       <div class="train-box">
         <div id="train-info" class="muted"></div>
         <div id="train-live" class="train-live" hidden>
@@ -164,21 +193,7 @@
             run <code>python download_data.py</code> and pretrain first (see the README).</p>
         </details>
         <p class="muted small">Retraining adds taught answers, 👍 chats and real typos people made to the training data, then keeps training the neural network.</p>
-      </div>
-      <div class="big-box">
-        <h3>⚡ Smart base model <span class="pill">best for laptops</span></h3>
-        <p class="muted small">Starts Neural from a small open model (SmolLM2, Apache 2.0) that was already trained on
-          trillions of words, far more than a laptop could ever read. It's shrunk to 8-bit so it's light and fast.
-          Downloads once, then works fully offline. Your agents, encyclopedia and teaching all still work on top.</p>
-        <div id="base-plans" class="big-plans"></div>
-        <button id="base-own" class="link" hidden>Use my own self-trained model instead</button>
-      </div>
-      <div class="big-box">
-        <h3>📖 Offline encyclopedia</h3>
-        <div id="ency-info" class="muted small"></div>
-        <button id="ency-get" class="ghost" style="margin-top:8px">Download it</button>
-      </div>
-      <div class="big-box">
+      </div>      <div class="big-box">
         <h3>🚀 Make Neural smarter</h3>
         <p class="muted small">Trains a much bigger neural network from scratch. First it reads lots of free
           stories and Simple English Wikipedia to learn English, then it learns to chat. The download needs
@@ -187,6 +202,28 @@
         <div id="big-plans" class="big-plans"></div>
         <div id="big-status" class="big-status" hidden></div>
       </div>
+
+        </section>
+        <section class="tab-pane" data-pane="memory" hidden>
+          <h3 class="pane-title">Memory</h3>
+      <details id="memory-box" class="memory-box" open>
+        <summary>💡 What I remember <span id="memory-count" class="muted small"></span></summary>
+        <p class="muted small">Things people taught me and things I looked up. ✕ to forget one, or say "forget that" in chat.
+          I also clean out my own mistakes, and a 👎 on something I remembered makes me forget it.</p>
+        <div id="memory-list" class="memory-list"></div>
+      </details>
+        </section>
+        <section class="tab-pane" data-pane="encyclopedia" hidden>
+          <h3 class="pane-title">Encyclopedia</h3>
+      <div class="big-box">
+        <h3>📖 Offline encyclopedia</h3>
+        <div id="ency-info" class="muted small"></div>
+        <button id="ency-get" class="ghost" style="margin-top:8px">Download it</button>
+      </div>
+
+        </section>
+        <section class="tab-pane" data-pane="backup" hidden>
+          <h3 class="pane-title">Cloud backup</h3>
       <div class="big-box cloud-box" id="cloud-box">
         <h3>☁️ Cloud backup <span class="pill">no retraining on a new computer</span></h3>
         <p class="muted small">Backs up your trained model and everything Neural learned (taught answers, memories,
@@ -217,6 +254,10 @@
         </div>
         <div id="cloud-stage" class="muted small"></div>
       </div>
+
+        </section>
+        <section class="tab-pane" data-pane="updates" hidden>
+          <h3 class="pane-title">Updates</h3>
       <div class="update-box">
         <h3>Updates</h3>
         <div id="version-info" class="muted"></div>
@@ -227,6 +268,10 @@
         </div>
         <label class="auto-update-row"><input type="checkbox" class="auto-update"> ✨ Update automatically
           <span class="muted small">(checks GitHub every 2 minutes; installs when you're not chatting or training; you can always undo)</span></label>
+      </div>
+
+        </section>
+        </div>
       </div>
     </div>
   </div>

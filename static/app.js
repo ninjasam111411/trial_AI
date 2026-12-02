@@ -694,12 +694,24 @@ async function refreshStats() {
   if (t.running) pollTimer = setTimeout(refreshStats, 2000);
 }
 
-$("#open-brain").onclick = () => {
+function showTab(tab) {
+  document.querySelectorAll("#brain-modal .tab-btn").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("#brain-modal .tab-pane").forEach((p) => (p.hidden = p.dataset.pane !== tab));
+  store.set("neural-brain-tab", tab);
+  if (tab === "memory") renderMemories();
+  if (tab === "backup") renderCloud();
+  if (tab === "updates") refreshUpdate();
+}
+document.querySelectorAll("#brain-modal .tab-btn").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+function openBrain(tab) {
   modal.hidden = false;
   document.body.classList.remove("side-open");
+  showTab(tab || (store.get("neural-brain-tab") === "settings" ? "overview" : store.get("neural-brain-tab")) || "overview");
   refreshStats();
   refreshUpdate();
-};
+}
+$("#open-brain").onclick = () => openBrain();
+$("#open-settings").onclick = () => openBrain("settings");
 modal.addEventListener("click", (e) => {
   if (e.target === modal || e.target.closest("[data-close]")) modal.hidden = true;
 });
