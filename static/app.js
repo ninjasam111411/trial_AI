@@ -237,7 +237,8 @@ function dropOrb(orb) { if (orb) { orb.destroy(); orbs.delete(orb); } }
 // ---------- theme ----------
 function applyTheme(t) {
   document.documentElement.dataset.theme = t;
-  $("#theme").textContent = t === "dark" ? "☀️ Light mode" : "🌙 Dark mode";
+  $("#theme").innerHTML = "";
+  $("#theme").append(icon(t === "dark" ? "sun" : "moon"), t === "dark" ? " Light mode" : " Dark mode");
   store.set("neural-theme", t);
   orbs.forEach((o) => o.setDark(t !== "light"));
 }
@@ -332,7 +333,7 @@ async function openChat(id) {
     if (m.role === "User") { addUser(m.message, m.corrected); lastUser = m.message; }
     else addBot(m.message, m.source, m.id, lastUser, m.rating, false,
                 { agent: m.agent, options: m.options, file: m.file, route: m.route,
-                  quiz: m.quiz, cards: m.cards });
+                  quiz: m.quiz, cards: m.cards, ask: m.ask, slides: m.slides, action: m.action, image: m.image, old: true });
   }
   document.body.classList.remove("side-open");
   loadChatList();
@@ -359,7 +360,8 @@ function addUser(text, corrected) {
 function agentChip(agentId, consulted) {
   const a = agentsById[agentId];
   if (!a) return null;
-  const chip = el("span", "chip agent", `${a.emoji} ${a.name}`);
+  const chip = el("span", "chip agent");
+  chip.append(icon(a.id, 13), a.name);
   chip.style.color = a.color;
   chip.style.borderColor = a.color + "66";
   const asked = (consulted || []).map((c) => agentsById[c.id] ?
@@ -397,21 +399,15 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
   }
   if (SOURCES[source]) meta.append(el("span", "chip " + source, SOURCES[source]));
 
-  // Question card: tap an option to answer.
-  if (extra.options && extra.options.length) {
-    const card = el("div", "options");
-    for (const opt of extra.options) {
-      const b = el("button", "option", opt.label);
-      b.type = "button";
-      b.onclick = () => {
-        card.querySelectorAll("button").forEach((x) => (x.disabled = true));
-        b.classList.add("picked");
-        if (opt.send) sendMessage(opt.send); else input.focus();
-      };
-      card.append(b);
-    }
-    body.append(card);
+  // Older "did you mean" choices use the same question card.
+  if (extra.options && extra.options.length && !extra.ask) {
+    body.append(askCard({ question: "Which one did you mean?", other: false,
+      options: extra.options.map((o) => ({ label: o.label, send: o.send })) }, extra.old));
   }
+  if (extra.ask) body.append(askCard(extra.ask, extra.old));
+  if (extra.slides) body.append(slideDeck(extra.slides));
+  if (extra.action) body.append(actionCard(extra.action, extra.old));
+  if (extra.image) { const im = el("img", "shot"); im.src = extra.image; im.onclick = () => window.open(extra.image); body.append(im); }
   if (extra.quiz && extra.quiz.length) body.append(quizCard(extra.quiz));
   if (extra.cards && extra.cards.length) body.append(flashcardDeck(extra.cards));
   // A file Neural made for you.
@@ -576,7 +572,7 @@ async function sendMessage(text) {
   try {
     const data = await api("/api/chat", {
       method: "POST",
-      body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent,
+      body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
                              research: researchNext ? "force" : store.get("neural-research") !== "off",
                              style: store.get("neural-style") === "plain" ? "plain" : "casual" }),
     });
@@ -585,7 +581,8 @@ async function sendMessage(text) {
     addReadAs(userMsg, data.corrected);
     addBot(data.answer, data.source, data.id, text, null, true,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
-             route: data.route, quiz: data.quiz, cards: data.cards });
+             route: data.route, quiz: data.quiz, cards: data.cards, ask: data.ask, slides: data.slides,
+             action: data.action, image: data.image });
     pulseAgents(data.agent, data.consulted);
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
     if (wasResearch) setResearch(false);
@@ -961,6 +958,7 @@ $("#casual").onchange = (e) => {
 let agents = [];
 let agentsById = {};
 let targetAgent = null;  // null = Neural picks
+let targetApp = null;    // a connected MCP app (like Roblox_Studio) you picked to use directly
 
 async function loadAgents() {
   try {
@@ -970,29 +968,59 @@ async function loadAgents() {
   } catch {}
 }
 
+function setApp(name) {
+  targetAgent = null;
+  targetApp = name;
+  const pill = $("#target");
+  pill.innerHTML = "";
+  pill.append(icon("app", 14), ` Using ${name} directly ✕`);
+  pill.classList.add("set");
+  pill.style.setProperty("--agent", "#22d3ee");
+  input.placeholder = `Tell ${name} what to do, or paste code...`;
+  $("#target-menu").hidden = true;
+}
+
 function setTarget(id) {
+  targetApp = null;
   targetAgent = id && id !== "neural" ? id : null;
   const a = targetAgent && agentsById[targetAgent];
   const pill = $("#target");
-  pill.textContent = a ? `${a.emoji} Asking ${a.name} directly ✕` : "🧠 Neural · picks the best agent ▾";
+  pill.innerHTML = "";
+  if (targetApp) pill.append(icon("app", 14), ` Using ${targetApp} directly ✕`);
+  else pill.append(icon(a ? a.id : "neural", 14), a ? ` Asking ${a.name} directly ✕` : " Neural · picks the best agent ▾");
   pill.classList.toggle("set", !!a);
   if (a) pill.style.setProperty("--agent", a.color); else pill.style.removeProperty("--agent");
   input.placeholder = a ? `Ask the ${a.name} agent...` : "Message Neural...";
   $("#target-menu").hidden = true;
 }
 
-$("#target").onclick = () => {
-  if (targetAgent) return setTarget(null);
+$("#target").onclick = async () => {
+  if (targetAgent || targetApp) return setTarget(null);
   const menu = $("#target-menu");
   menu.innerHTML = "";
   for (const a of agents) {
-    if (["files", "memory", "tools", "research"].includes(a.id)) continue;
-    const b = el("button", "", `${a.emoji} ${a.id === "neural" ? "Neural (picks for you)" : a.name}`);
+    if (["files", "memory", "tools", "research", "screen"].includes(a.id)) continue;
+    const b = el("button", "");
+    b.append(iconBadge(a.id, a.color, 14), a.id === "neural" ? "Neural (picks for you)" : a.name);
     b.type = "button";
     b.title = a.about;
     b.onclick = () => { setTarget(a.id); input.focus(); };
     menu.append(b);
   }
+  // Connected MCP apps (Roblox Studio, Blender, ...): pick one and just talk to it.
+  try {
+    const apps = (await api("/api/mcp")).servers.filter((x) => x.ok);
+    if (apps.length) {
+      menu.append(el("div", "menu-label", "Apps"));
+      for (const x of apps) {
+        const b = el("button", "");
+        b.type = "button";
+        b.append(iconBadge("app", "#22d3ee", 14), `${x.name}`, el("small", "muted", ` ${x.tools.length} tools`));
+        b.onclick = () => { setApp(x.name); input.focus(); };
+        menu.append(b);
+      }
+    }
+  } catch {}
   menu.hidden = !menu.hidden;
 };
 document.addEventListener("click", (e) => {
@@ -1084,9 +1112,9 @@ function drawGraph() {
     ctx.fillStyle = grad;
     ctx.beginPath(); ctx.arc(n.x, n.y, n.r + breathe, 0, 7); ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.font = `${Math.round(n.r * 0.8)}px system-ui, sans-serif`;
+    const img = iconImage(n.id), sz = Math.round(n.r * 0.95);
+    if (img.complete) ctx.drawImage(img, n.x - sz / 2, n.y - sz / 2, sz, sz);
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(n.emoji, n.x, n.y + 1);
     ctx.font = "600 12.5px system-ui, sans-serif"; ctx.fillStyle = glow ? text : muted;
     ctx.fillText(n.name, n.x, n.y + n.r + 12);
   }
@@ -1130,7 +1158,7 @@ function showAgentInfo(id) {
   box.innerHTML = "";
   box.style.borderColor = a.color + "88";
   const head = el("div", "agent-head");
-  head.append(el("span", "agent-emoji", a.emoji));
+  head.append(iconBadge(a.id, a.color, 22));
   const t = el("div");
   t.append(el("b", "", a.id === "neural" ? "Neural (main agent)" : `${a.name} agent`));
   t.append(el("div", "muted small", a.id === "neural" ? "Calls the other agents" :
@@ -1316,7 +1344,9 @@ function showSub(anchor, items) {
     if (it === "-") { pmSub.append(el("div", "pm-sep")); continue; }
     const b = el("button", "pm-item");
     b.type = "button";
-    b.append(el("span", "pm-icon", it.icon), el("span", "pm-label", it.label),
+    const ic = ICON_PATHS[it.icon] ? icon(it.icon, 16) : el("span", "", it.icon);
+    ic.classList.add("pm-icon");
+    b.append(ic, el("span", "pm-label", it.label),
              el("span", "pm-key", it.on ? "✓" : ""));
     if (it.title) b.title = it.title;
     b.onclick = () => { it.run(); closePlus(); };
@@ -1327,10 +1357,10 @@ function showSub(anchor, items) {
 }
 $("#pm-agents").onclick = $("#pm-agents").onmouseenter = (e) => {
   e.stopPropagation();
-  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory", "tools", "research"].includes(a.id)).map((a) => ({
-    icon: a.emoji, label: a.id === "neural" ? "Neural picks (default)" : a.name, title: a.about,
+  showSub($("#pm-agents"), agents.filter((a) => !["files", "memory", "tools", "research", "screen"].includes(a.id)).map((a) => ({
+    icon: a.id, label: a.id === "neural" ? "Neural picks (default)" : a.name, title: a.about,
     on: (targetAgent || "neural") === a.id, run: () => { setTarget(a.id); input.focus(); },
-  })).concat(["-", { icon: "🫧", label: "See all agents", run: () => openAgents() }]));
+  })).concat(["-", { icon: "agents", label: "See all agents", run: () => openAgents() }]));
 };
 $("#pm-style").onclick = $("#pm-style").onmouseenter = (e) => {
   e.stopPropagation();
@@ -1691,7 +1721,7 @@ async function loadHome() {
   h.ideas.slice().reverse().forEach((idea) => {
     const b = el("button", "idea");
     b.type = "button";
-    b.append(el("span", "", idea.emoji), el("b", "", idea.title), el("small", "", idea.ask));
+    b.append(icon(idea.icon || "spark", 20), el("b", "", idea.title), el("small", "", idea.ask));
     b.onclick = () => sendMessage(idea.ask);
     box.prepend(b);
   });
@@ -1709,3 +1739,140 @@ $("#mcp-discover").onclick = async () => {
   } catch (err) { toast(err.message, "bad"); }
   b.disabled = false; b.textContent = "🔍 Find my MCP servers";
 };
+
+hydrateIcons();
+setTarget(null);
+
+
+// ---------- ❓ Question card (multiple choice, like Claude's) ----------
+function askCard(ask, old) {
+  const card = el("div", "ask");
+  if (ask.header) card.append(el("span", "ask-chip", ask.header));
+  card.append(el("div", "ask-q", ask.question));
+  const list = el("div", "ask-list");
+  const done = (row) => {
+    list.querySelectorAll("button, input").forEach((x) => (x.disabled = true));
+    if (row) row.classList.add("picked");
+    card.classList.add("answered");
+  };
+  ask.options.forEach((o, i) => {
+    const row = el("button", "ask-opt");
+    row.type = "button";
+    const n = el("span", "ask-n", String(i + 1));
+    const txt = el("span", "ask-txt");
+    txt.append(el("b", "", o.label));
+    if (o.description) txt.append(el("small", "", o.description));
+    row.append(n, txt);
+    row.onclick = () => {
+      done(row);
+      if (o.send) sendMessage(o.send);
+      else if (o.fill) { input.value = o.fill; input.focus(); input.dispatchEvent(new Event("input")); }
+    };
+    list.append(row);
+  });
+  if (ask.other !== false) {
+    const row = el("div", "ask-opt other");
+    const n = el("span", "ask-n", String(ask.options.length + 1));
+    const box = el("input");
+    box.placeholder = "Something else...";
+    box.onkeydown = (e) => {
+      if (e.key === "Enter" && box.value.trim()) { done(row); sendMessage(box.value.trim()); }
+    };
+    row.append(n, box);
+    list.append(row);
+  }
+  card.append(list);
+  if (old) done();
+  // Number keys pick an option, like Claude's questions.
+  card.tabIndex = 0;
+  card.onkeydown = (e) => {
+    const k = +e.key;
+    if (k >= 1 && k <= ask.options.length && !card.classList.contains("answered")) list.children[k - 1].click();
+  };
+  return card;
+}
+
+// ---------- 🎞️ Slide deck viewer ----------
+const SLIDE_THEMES = ["midnight", "sunset", "ocean", "paper"];
+function slideDeck(deck) {
+  const wrap = el("div", "deck");
+  const stage = el("div", "deck-stage theme-" + (deck.theme || "midnight"));
+  const all = [{ cover: true, title: deck.title, sub: deck.subtitle, src: deck.source }].concat(deck.slides);
+  let i = 0;
+  const draw = () => {
+    stage.innerHTML = "";
+    const s = all[i];
+    const slide = el("div", "deck-slide" + (s.cover ? " cover" : ""));
+    slide.append(el("div", "deck-bar"));
+    slide.append(el(s.cover ? "h1" : "h2", "", s.title));
+    if (s.cover) {
+      slide.append(el("p", "deck-sub", s.sub || ""));
+      if (s.src) slide.append(el("small", "deck-src", s.src.replace(/^Wikipedia: .*/, "Source: Wikipedia")));
+    } else {
+      const ul = el("ul");
+      s.bullets.forEach((b, k) => { const li = el("li", "", b); li.style.animationDelay = k * 0.08 + "s"; ul.append(li); });
+      slide.append(ul);
+    }
+    slide.append(el("span", "deck-num", `${i + 1} / ${all.length}`));
+    stage.append(slide);
+    dots.querySelectorAll("i").forEach((d, k) => d.classList.toggle("on", k === i));
+  };
+  const go = (d) => { i = Math.max(0, Math.min(all.length - 1, i + d)); draw(); };
+  stage.onclick = (e) => go(e.offsetX < stage.clientWidth / 3 ? -1 : 1);
+  const bar = el("div", "deck-tools");
+  const prev = el("button", "ghost", "←"), next = el("button", "ghost", "→");
+  prev.onclick = () => go(-1); next.onclick = () => go(1);
+  const dots = el("div", "deck-dots");
+  all.forEach((_, k) => { const d = el("i"); d.onclick = () => { i = k; draw(); }; dots.append(d); });
+  const themes = el("div", "deck-themes");
+  SLIDE_THEMES.forEach((t) => {
+    const b = el("button", "theme-dot theme-" + t);
+    b.title = t[0].toUpperCase() + t.slice(1);
+    b.onclick = () => { stage.className = "deck-stage theme-" + t; deck.theme = t; };
+    themes.append(b);
+  });
+  const present = el("button", "ghost", "");
+  present.append(icon("screen", 15), " Present");
+  present.onclick = () => (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
+  const dl = el("button", "primary", "");
+  dl.append(icon("download", 15), " PowerPoint");
+  dl.onclick = async () => {
+    dl.disabled = true;
+    try {
+      const r = await fetch("/api/slides/pptx", { method: "POST", headers: { "Content-Type": "application/json" },
+                                                  body: JSON.stringify({ deck }) });
+      if (!r.ok) throw new Error((await r.json()).error);
+      const a = el("a"); a.href = URL.createObjectURL(await r.blob()); a.download = (deck.title || "slides") + ".pptx"; a.click();
+      toast("🎞️ Downloaded " + a.download, "good");
+    } catch (err) { toast(err.message || "Download failed", "bad"); }
+    dl.disabled = false;
+  };
+  [prev, next].forEach((b) => (b.type = "button"));
+  bar.append(prev, dots, next, themes, present, dl);
+  wrap.append(stage, bar);
+  wrap.tabIndex = 0;
+  wrap.onkeydown = (e) => { if (e.key === "ArrowRight" || e.key === " ") go(1); if (e.key === "ArrowLeft") go(-1); };
+  stage.tabIndex = 0;
+  stage.addEventListener("keydown", (e) => { e.stopPropagation(); wrap.onkeydown(e); });
+  draw();
+  return wrap;
+}
+
+// ---------- 🖥️ "Do it" card for screen control ----------
+function actionCard(action, old) {
+  const card = el("div", "action");
+  const txt = el("div", "action-txt");
+  txt.append(el("b", "", action.label), el("small", "muted", action.detail || ""));
+  const go = el("button", "primary", "Do it"), no = el("button", "ghost", "Cancel");
+  go.type = no.type = "button";
+  const finish = (msg, cls) => { card.innerHTML = ""; card.append(el("div", "action-done " + (cls || ""), msg)); };
+  go.onclick = async () => {
+    go.disabled = no.disabled = true;
+    try { finish("✅ " + (await api("/api/screen/do", { method: "POST", body: JSON.stringify({ id: action.id }) })).message); }
+    catch (err) { finish("⚠️ " + err.message, "bad"); }
+  };
+  no.onclick = () => finish("Cancelled", "muted");
+  card.append(iconBadge(action.kind === "url" ? "geography" : action.kind === "app" ? "app" : "screen", "#22d3ee", 16), txt, no, go);
+  if (old) finish(action.label, "muted");
+  return card;
+}

@@ -22,11 +22,11 @@
     </div>
     <nav id="chat-list"></nav>
     <div class="side-bottom">
-      <button id="open-classes" class="side-btn">📓 Classes</button>
-      <button id="open-agents" class="side-btn">🫧 Agents</button>
-      <button id="open-tools" class="side-btn">🔌 Tools (MCP)</button>
-      <button id="open-brain" class="side-btn">🧠 Brain &amp; training</button>
-      <a id="export" class="side-btn" href="/api/export" download>⬇️ Download my chats</a>
+      <button id="open-classes" class="side-btn"><span data-icon="classes"></span> Classes</button>
+      <button id="open-agents" class="side-btn"><span data-icon="agents"></span> Agents</button>
+      <button id="open-tools" class="side-btn"><span data-icon="tools"></span> Tools (MCP)</button>
+      <button id="open-brain" class="side-btn"><span data-icon="brain"></span> Brain &amp; training</button>
+      <a id="export" class="side-btn" href="/api/export" download><span data-icon="download"></span> Download my chats</a>
       <button id="theme" class="side-btn">☀️ Light mode</button>
     </div>
   </aside>
@@ -62,12 +62,12 @@
         <p>A small AI that learns from every chat. Rate my answers and teach me when I'm wrong.</p>
         <div id="coming-up" class="coming-up" hidden></div>
         <div class="suggestions">
-          <button data-ask="What is a thesis statement?"><span>📚</span><b>Help with English</b><small>What is a thesis statement?</small></button>
-          <button data-ask="What caused World War 1?"><span>🏛️</span><b>Study history</b><small>What caused World War 1?</small></button>
-          <button data-ask="How do I make a list in Python?"><span>💻</span><b>Learn to code</b><small>How do I make a list in Python?</small></button>
-          <button data-ask="How many r's are in strawberry?"><span>🔤</span><b>Count letters</b><small>How many r's are in strawberry?</small></button>
-          <button data-ask="How many days until Christmas?"><span>⏳</span><b>Countdown</b><small>How many days until Christmas?</small></button>
-          <button data-ask="Convert 5 miles to km"><span>📏</span><b>Convert units</b><small>Convert 5 miles to km</small></button>
+          <button data-ask="What is a thesis statement?"><span data-icon="english" data-size="20"></span><b>Help with English</b><small>What is a thesis statement?</small></button>
+          <button data-ask="What caused World War 1?"><span data-icon="history" data-size="20"></span><b>Study history</b><small>What caused World War 1?</small></button>
+          <button data-ask="How do I make a list in Python?"><span data-icon="code" data-size="20"></span><b>Learn to code</b><small>How do I make a list in Python?</small></button>
+          <button data-ask="How many r's are in strawberry?"><span data-icon="letters" data-size="20"></span><b>Count letters</b><small>How many r's are in strawberry?</small></button>
+          <button data-ask="How many days until Christmas?"><span data-icon="clock" data-size="20"></span><b>Countdown</b><small>How many days until Christmas?</small></button>
+          <button data-ask="Convert 5 miles to km"><span data-icon="ruler" data-size="20"></span><b>Convert units</b><small>Convert 5 miles to km</small></button>
         </div>
       </div>
       <div id="thread"></div>
@@ -79,18 +79,18 @@
         <button type="button" id="plus-btn" class="round-btn" title="Add files, agents, research and more" aria-label="More options" aria-haspopup="menu">＋</button>
         <div id="plus-menu" class="plus-menu" role="menu" hidden>
           <button type="button" class="pm-item" id="pm-upload" role="menuitem">
-            <span class="pm-icon">📎</span><span class="pm-label">Upload or add files</span><span class="pm-key" id="pm-upload-key">⌘U</span>
+            <span class="pm-icon" data-icon="files"></span><span class="pm-label">Upload or add files</span><span class="pm-key" id="pm-upload-key">⌘U</span>
           </button>
           <div class="pm-sep"></div>
           <button type="button" class="pm-item" id="pm-agents" role="menuitem" aria-haspopup="menu">
-            <span class="pm-icon">🫧</span><span class="pm-label">Agents</span><span class="pm-key">›</span>
+            <span class="pm-icon" data-icon="agents"></span><span class="pm-label">Agents</span><span class="pm-key">›</span>
           </button>
           <button type="button" class="pm-item" id="pm-style" role="menuitem" aria-haspopup="menu">
-            <span class="pm-icon">🎨</span><span class="pm-label">Style</span><span class="pm-key">›</span>
+            <span class="pm-icon" data-icon="pen"></span><span class="pm-label">Style</span><span class="pm-key">›</span>
           </button>
           <div class="pm-sep"></div>
           <button type="button" class="pm-item" id="pm-research" role="menuitem">
-            <span class="pm-icon">🔎</span><span class="pm-label">Research</span><span class="pm-key" id="pm-research-on"></span>
+            <span class="pm-icon" data-icon="research"></span><span class="pm-label">Research</span><span class="pm-key" id="pm-research-on"></span>
           </button>
           <div id="pm-sub" class="plus-menu pm-sub" role="menu" hidden></div>
         </div>
@@ -268,6 +268,7 @@
   </div>
 
   <script src="{{ url_for('static', filename='vendor/thinking-orbs.js') }}"></script>
+  <script src="{{ url_for('static', filename='icons.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

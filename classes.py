@@ -50,6 +50,8 @@ ASK_RE = re.compile(rf"\b(?:what|whats|what's|wat)\b.*\b(?:we|i|class|happening|
 CLASS_WORD_RE = re.compile(rf"\b(?:my |our |the )?(?P<cls>{_NAME})(?: class)?\b", re.I)
 MY_CLASS_RE = re.compile(r"\b(in class|my class|our class|my notes|our notes|the test|the quiz|homework|"
                          r"the project|due|teacher|we're learning|we are learning|we learned|we did)\b", re.I)
+HELP_STUDY_RE = re.compile(r"\b(help me study|study with me|i need to study|help me (prepare|review|get ready)|"
+                           r"(can|could) you help me study|how should i study)\b", re.I)
 QUIZ_RE = re.compile(rf"\b(quiz|test) me\b|\bpractice (questions|quiz|test)\b|\bgive me a (quiz|practice test)\b", re.I)
 CARDS_RE = re.compile(r"\bflash ?cards?\b|\bstudy cards?\b", re.I)
 SUMMARY_RE = re.compile(r"\b(summarize|summarise|summary|sum up|recap|tl;?dr)\b.*\bnotes?\b|\b(summarize|summarise|recap)\b.*\bclass\b", re.I)
@@ -186,9 +188,31 @@ def respond(store, owner, message, files=(), picked=False):
                 return found
         return None
 
+    # "help me study" -> a question card: how do you want to study?
+    if HELP_STUDY_RE.search(message):
+        cls = which_class() or max(data, key=lambda k: data[k][-1]["time"])
+        c = cls.lower()
+        due = [d for d in study.due_dates(data) if d["class"] == cls]
+        opts = [{"label": "Quiz me", "description": "5 questions from your notes, with a score", "send": f"quiz me on {c}"},
+                {"label": "Flashcards", "description": "Cards you tap to flip", "send": f"flashcards for {c}"},
+                {"label": "Summary", "description": "The key points in a few lines", "send": f"summarize my {c} notes"},
+                {"label": "What's due", "description": "Tests and homework coming up", "send": f"what's due in {c}"}]
+        note = f" Your {cls} {due[0]['task']} is {study.when_text(due[0]['days'])}!" if due else ""
+        return f"Let's study {cls} 📚{note}", {"class": cls, "ask": {
+            "header": cls, "question": f"How do you want to study {cls}?", "options": opts}}
+
     # 🎯 Quiz me / 🃏 flashcards / 📝 summary, from your notes.
     if QUIZ_RE.search(message) or CARDS_RE.search(message) or SUMMARY_RE.search(message):
-        cls = which_class() or max(data, key=lambda k: data[k][-1]["time"])
+        cls = which_class()
+        if not cls and len(data) > 1:  # which class? ask with a card
+            kind = "flashcards for" if CARDS_RE.search(message) else "summarize my" if SUMMARY_RE.search(message) \
+                else "quiz me on"
+            tail = " notes" if kind == "summarize my" else ""
+            opts = [{"label": k, "description": f"{len(v)} note{'s' * (len(v) != 1)}", "send": f"{kind} {k.lower()}{tail}"}
+                    for k, v in sorted(data.items(), key=lambda kv: -kv[1][-1]["time"])[:4]]
+            return "Which class? 📓", {"ask": {"header": "Classes", "question": "Which class should I use?",
+                                               "options": opts}}
+        cls = cls or next(iter(data))
         text = "\n".join(n["text"] for n in data[cls])
         if CARDS_RE.search(message):
             cards = study.flashcards(text)
