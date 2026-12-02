@@ -534,6 +534,7 @@ class Brain:
 
         if self.neural and agent in (None, "neural"):
             try:
+                self.neural.focus = style == "focus"  # ADHD-friendly instructions for the base model
                 guess = self.neural.generate(corrected, history)
             except Exception as e:  # noqa: BLE001
                 print(f"[brain] The neural network hit an error: {e}")

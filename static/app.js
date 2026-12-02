@@ -574,7 +574,7 @@ async function sendMessage(text) {
       method: "POST",
       body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
                              research: researchNext ? "force" : store.get("neural-research") !== "off",
-                             style: store.get("neural-style") === "plain" ? "plain" : "casual" }),
+                             style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" }),
     });
     await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
     typing.stop();
@@ -948,8 +948,15 @@ $("#undo-update").onclick = async () => {
 };
 
 // ---------- answer style ----------
-$("#casual").checked = store.get("neural-style") !== "plain";
+$("#casual").checked = !["plain", "focus"].includes(store.get("neural-style"));
+$("#focus-mode").checked = store.get("neural-style") === "focus";
+$("#focus-mode").onchange = (e) => {
+  store.set("neural-style", e.target.checked ? "focus" : "casual");
+  $("#casual").checked = !e.target.checked;
+  toast(e.target.checked ? "⚡ Focus mode on: answer first, steps numbered, no filler" : "Focus mode off", "good");
+};
 $("#casual").onchange = (e) => {
+  if (e.target.checked) $("#focus-mode").checked = false;
   store.set("neural-style", e.target.checked ? "casual" : "plain");
   toast(e.target.checked ? "Casual answers on" : "Textbook-style answers on");
 };
@@ -1364,11 +1371,13 @@ $("#pm-agents").onclick = $("#pm-agents").onmouseenter = (e) => {
 };
 $("#pm-style").onclick = $("#pm-style").onmouseenter = (e) => {
   e.stopPropagation();
-  const casual = store.get("neural-style") !== "plain";
+  const st = store.get("neural-style") || "casual";
   const loud = store.get("neural-read-aloud") === "on";
   showSub($("#pm-style"), [
-    { icon: "💬", label: "Talk like a person", on: casual, run: () => setStyle(true) },
-    { icon: "📖", label: "Textbook style", on: !casual, run: () => setStyle(false) },
+    { icon: "💬", label: "Talk like a person", on: st === "casual", run: () => setStyle(true) },
+    { icon: "📖", label: "Textbook style", on: st === "plain", run: () => setStyle(false) },
+    { icon: "⚡", label: "Focus mode (ADHD-friendly)", on: st === "focus", run: () => {
+      $("#focus-mode").checked = true; $("#focus-mode").onchange({ target: $("#focus-mode") }); } },
     "-",
     { icon: "🔊", label: "Read answers out loud", on: loud, run: () => {
       $("#read-aloud").checked = !loud; $("#read-aloud").onchange({ target: $("#read-aloud") }); } },
@@ -1376,6 +1385,7 @@ $("#pm-style").onclick = $("#pm-style").onmouseenter = (e) => {
 };
 [$("#pm-upload"), $("#pm-research")].forEach((b) => (b.onmouseenter = () => (pmSub.hidden = true)));
 function setStyle(casual) {
+  $("#focus-mode").checked = false;
   $("#casual").checked = casual;
   $("#casual").onchange({ target: $("#casual") });
 }

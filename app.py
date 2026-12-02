@@ -27,6 +27,7 @@ from flask import Flask, Response, g, jsonify, render_template, request, send_fi
 import classes
 import cloud
 import files
+import focus
 import mcp_chat
 import mcp_client
 import memory
@@ -157,7 +158,7 @@ def chat():
     if len(message) > 4000:
         return jsonify({"error": "Message is too long (4,000 characters max)."}), 400
 
-    style = "plain" if data.get("style") == "plain" else "casual"
+    style = data.get("style") if data.get("style") in ("plain", "focus") else "casual"
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
@@ -234,6 +235,8 @@ def chat():
                                   result["source"], result["corrected"])
 
     memory.add_message(cid, "User", message, corrected=result["corrected"])
+    if style == "focus" and result.get("source") not in ("code", "file"):
+        result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
                        options=result.get("options"), file=result.get("file"),
