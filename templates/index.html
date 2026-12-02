@@ -22,13 +22,9 @@
     </div>
     <nav id="chat-list"></nav>
     <div class="side-bottom">
-      <button id="open-settings" class="side-btn"><span data-icon="settings"></span> Settings</button>
       <button id="open-classes" class="side-btn"><span data-icon="classes"></span> Classes</button>
       <button id="open-agents" class="side-btn"><span data-icon="agents"></span> Agents</button>
-      <button id="open-tools" class="side-btn"><span data-icon="tools"></span> Tools (MCP)</button>
-      <button id="open-brain" class="side-btn"><span data-icon="brain"></span> Brain &amp; training</button>
-      <a id="export" class="side-btn" href="/api/export" download><span data-icon="download"></span> Download my chats</a>
-      <button id="theme" class="side-btn">☀️ Light mode</button>
+      <button id="open-settings" class="side-btn"><span data-icon="settings"></span> Settings</button>
     </div>
   </aside>
   <div id="scrim"></div>
@@ -125,6 +121,7 @@
           <button class="tab-btn" data-tab="memory" type="button"><span data-icon="memory" data-size="16"></span> Memory</button>
           <button class="tab-btn" data-tab="encyclopedia" type="button"><span data-icon="wiki" data-size="16"></span> Encyclopedia</button>
           <button class="tab-btn" data-tab="backup" type="button"><span data-icon="download" data-size="16"></span> Cloud backup</button>
+          <button class="tab-btn" data-tab="apps" type="button"><span data-icon="tools" data-size="16"></span> Apps &amp; tools</button>
           <button class="tab-btn" data-tab="updates" type="button"><span data-icon="clock" data-size="16"></span> Updates</button>
         </nav>
         <div class="tab-panes">
@@ -147,6 +144,14 @@
         <span><b>⚡ Focus mode (ADHD-friendly)</b><br><span class="muted small">Answer first, steps numbered, no filler or
           tangents. Based on <a href="https://github.com/ayghri/i-have-adhd" target="_blank" rel="noopener">i-have-adhd</a> (MIT).</span></span>
       </label>
+      <div class="settings-row">
+        <span><b>Appearance</b><br><span class="muted small">Switch between dark and light.</span></span>
+        <button id="theme" class="ghost" type="button">Light mode</button>
+      </div>
+      <div class="settings-row">
+        <span><b>Your chats</b><br><span class="muted small">Download every chat from this browser as a file.</span></span>
+        <a id="export" class="ghost btn-link" href="/api/export" download><span data-icon="download" data-size="15"></span> Download my chats</a>
+      </div>
 
         </section>
         <section class="tab-pane" data-pane="overview" hidden>
@@ -256,6 +261,36 @@
       </div>
 
         </section>
+        <section class="tab-pane" data-pane="apps" hidden>
+          <h3 class="pane-title">Apps &amp; tools (MCP)</h3>
+
+      <p class="muted small">Connect MCP servers (the same tools Claude Desktop and other AI apps use) and run their
+        tools here or right in chat ("what tools do you have?", "run in roblox: print(workspace.Name)").
+        Neural finds and connects servers on this computer by itself: Roblox Studio, and anything set up in
+        Claude Desktop, Claude Code or Cursor.</p>
+      <button id="mcp-discover" class="ghost">🔍 Find my MCP servers</button>
+      <div id="tools-list" class="tools-list"></div>
+      <details class="tools-add" id="tools-add">
+        <summary>＋ Add an MCP server</summary>
+        <div class="tools-form">
+          <input id="mcp-name" placeholder="Name (e.g. files)">
+          <input id="mcp-command" placeholder="Command (e.g. npx, uvx, python)">
+          <input id="mcp-args" placeholder="Arguments (e.g. -y @modelcontextprotocol/server-filesystem ~/Documents)">
+          <div class="row">
+            <button id="mcp-add" class="primary">Connect</button>
+            <button id="mcp-add-neural" class="link">Try it: connect Neural to itself</button>
+          </div>
+        </div>
+      </details>
+      <details class="tools-add">
+        <summary>Use Neural in other AI apps (like Claude Desktop)</summary>
+        <p class="muted small">Add this to the app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config).
+          Then it can ask Neural questions and teach it.</p>
+        <div class="code"><div class="code-head"><span>json</span><button type="button" data-code="copy">⧉ Copy</button></div>
+          <pre><code id="neural-mcp-config"></code></pre></div>
+      </details>
+
+        </section>
         <section class="tab-pane" data-pane="updates" hidden>
           <h3 class="pane-title">Updates</h3>
       <div class="update-box">
@@ -313,39 +348,6 @@
     </div>
   </div>
 
-  <div id="tools-modal" class="modal" hidden>
-    <div class="modal-card wide">
-      <div class="modal-head">
-        <h2>🔌 Tools (MCP)</h2>
-        <button class="icon-btn" data-close aria-label="Close">✕</button>
-      </div>
-      <p class="muted small">Connect MCP servers (the same tools Claude Desktop and other AI apps use) and run their
-        tools here or right in chat ("what tools do you have?", "run in roblox: print(workspace.Name)").
-        Neural finds and connects servers on this computer by itself: Roblox Studio, and anything set up in
-        Claude Desktop, Claude Code or Cursor.</p>
-      <button id="mcp-discover" class="ghost">🔍 Find my MCP servers</button>
-      <div id="tools-list" class="tools-list"></div>
-      <details class="tools-add" id="tools-add">
-        <summary>＋ Add an MCP server</summary>
-        <div class="tools-form">
-          <input id="mcp-name" placeholder="Name (e.g. files)">
-          <input id="mcp-command" placeholder="Command (e.g. npx, uvx, python)">
-          <input id="mcp-args" placeholder="Arguments (e.g. -y @modelcontextprotocol/server-filesystem ~/Documents)">
-          <div class="row">
-            <button id="mcp-add" class="primary">Connect</button>
-            <button id="mcp-add-neural" class="link">Try it: connect Neural to itself</button>
-          </div>
-        </div>
-      </details>
-      <details class="tools-add">
-        <summary>Use Neural in other AI apps (like Claude Desktop)</summary>
-        <p class="muted small">Add this to the app's MCP settings (for Claude Desktop: Settings → Developer → Edit Config).
-          Then it can ask Neural questions and teach it.</p>
-        <div class="code"><div class="code-head"><span>json</span><button type="button" data-code="copy">⧉ Copy</button></div>
-          <pre><code id="neural-mcp-config"></code></pre></div>
-      </details>
-    </div>
-  </div>
 
   <script src="{{ url_for('static', filename='vendor/thinking-orbs.js') }}"></script>
   <script src="{{ url_for('static', filename='icons.js') }}"></script>
