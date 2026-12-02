@@ -182,6 +182,36 @@
         <div id="big-plans" class="big-plans"></div>
         <div id="big-status" class="big-status" hidden></div>
       </div>
+      <div class="big-box cloud-box" id="cloud-box">
+        <h3>☁️ Cloud backup <span class="pill">no retraining on a new computer</span></h3>
+        <p class="muted small">Backs up your trained model and everything Neural learned (taught answers, memories,
+          class notes, chats, apps, settings) to your own free <b>Supabase</b> project. On a new or loaner computer,
+          connect the same project and press <b>Restore</b>. It backs up by itself every 30 minutes.</p>
+        <div id="cloud-setup">
+          <ol class="small cloud-steps">
+            <li>Go to <a href="https://supabase.com/dashboard" target="_blank" rel="noopener">supabase.com</a>,
+              sign in, and make a <b>New project</b> (free).</li>
+            <li>Copy the <b>Project URL</b> (shown on the project's home page, like https://abcd.supabase.co).</li>
+            <li>Go to <b>Project Settings → API Keys</b>, make or copy a <b>Secret key</b> (starts with sb_secret_).</li>
+            <li>Paste both here. The key stays only on this computer. Never share it.</li>
+          </ol>
+          <div class="class-form">
+            <input id="cloud-url" placeholder="Project URL (https://....supabase.co)" autocomplete="off">
+            <input id="cloud-key" type="password" placeholder="Secret key (sb_secret_...)" autocomplete="off">
+            <button id="cloud-connect" class="primary">Connect</button>
+          </div>
+        </div>
+        <div id="cloud-ready" hidden>
+          <div id="cloud-info" class="small"></div>
+          <div class="train-actions">
+            <button id="cloud-backup" class="primary">Back up now</button>
+            <button id="cloud-restore" class="ghost">Restore from cloud</button>
+            <button id="cloud-disconnect" class="link">Disconnect</button>
+          </div>
+          <label class="auto-update-row small"><input type="checkbox" id="cloud-auto"> Back up automatically every 30 minutes</label>
+        </div>
+        <div id="cloud-stage" class="muted small"></div>
+      </div>
       <div class="update-box">
         <h3>Updates</h3>
         <div id="version-info" class="muted"></div>
