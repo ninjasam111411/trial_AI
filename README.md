@@ -103,6 +103,19 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## 🎞️ Slides, ❓ question cards and 🖥️ screen control
+
+- **Slides:** "make slides about volcanoes" or "make slides from my history notes" builds a deck in the chat.
+  Flip through it, pick a theme, **Present** it full screen, or download it for **PowerPoint**.
+  Content comes from Wikipedia when you're online, and the offline encyclopedia or your notes when you're not.
+- **Question cards:** when Neural needs to know something ("help me study", "quiz me" with several classes,
+  "make me a presentation"), it asks with tap-to-pick choices. Number keys work too.
+- **Screen control (this computer only):** "open youtube", "open roblox studio", "take a screenshot",
+  "type hello world", "press ctrl+c". Everything except screenshots asks first with a **Do it** button.
+  Mac: allow Screen Recording and Accessibility for Terminal/Python in System Settings.
+- **Apps in the picker:** connected MCP apps (like Roblox Studio) show up in the agent picker. Pick one and
+  just talk to it: Neural picks the right tool, runs pasted code, or asks which tool with a question card.
+
 ## ✨ Fast updates
 
 Neural asks GitHub "anything new?" every 2 minutes (a tiny request that doesn't use up GitHub's limits)

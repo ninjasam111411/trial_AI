@@ -10,6 +10,7 @@ Environment variables (optional, mainly for hosting it online):
     NEURAL_DATA_DIR      where chats, learned data and the model are saved
 """
 
+import io
 import os
 import re
 import subprocess
@@ -21,7 +22,7 @@ import webbrowser
 import json
 import uuid
 
-from flask import Flask, Response, g, jsonify, render_template, request
+from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
 import classes
 import files
@@ -29,6 +30,8 @@ import mcp_chat
 import mcp_client
 import memory
 import research
+import screen
+import slides
 import updater
 from agents import AGENTS
 from brain import FORGET_RE, Brain
@@ -158,12 +161,34 @@ def chat():
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
     tool_hit = None
-    if MCP_ON and agent in (None, "tools") and request.remote_addr in ("127.0.0.1", "::1"):
+    local = request.remote_addr in ("127.0.0.1", "::1")
+    app_pick = data.get("app") if isinstance(data.get("app"), str) else None
+    if MCP_ON and local and (agent in (None, "tools") or app_pick):
         try:
-            tool_hit = mcp_chat.respond(mcp, message)
+            tool_hit = mcp_chat.respond(mcp, message, app=app_pick)
         except Exception as e:  # noqa: BLE001
             tool_hit = f"🔌 The tool hit a problem: {e}"
-    class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
+    if isinstance(tool_hit, tuple):
+        class_hit = (tool_hit[0], {"agent": "tools", "source": "tool", **tool_hit[1]})
+    else:
+        class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
+    if not class_hit and app_pick and not (MCP_ON and local):
+        class_hit = ("🔌 Apps can only be used from this computer.", {"agent": "tools", "source": "tool"})
+    # 🎞️ "make slides about ..."
+    if not class_hit and not app_pick:
+        topic = slides.topic_of(message)
+        if topic is None and agent == "slides":
+            topic = re.sub(r"^(about|on)\s+", "", message.strip(" ?.!"), flags=re.I)
+        if topic is not None:
+            class_hit = slides_reply(topic, message)
+    # 🖥️ Screen control: "open youtube", "take a screenshot" (this computer only)
+    if not class_hit and local and not app_pick and agent in (None, "tools"):
+        try:
+            hit = screen.respond(message)
+        except Exception as e:  # noqa: BLE001
+            hit = (f"🖥️ That didn't work: {e}", {})
+        if hit:
+            class_hit = (hit[0], {"agent": "screen", "source": "tool", **hit[1]})
     if not class_hit and agent in (None, "classes") and not FORGET_RE.search(message):
         try:
             class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes")
@@ -211,9 +236,70 @@ def chat():
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
                        options=result.get("options"), file=result.get("file"),
-                       quiz=result.get("quiz"), cards=result.get("cards"))
+                       quiz=result.get("quiz"), cards=result.get("cards"), ask=result.get("ask"),
+                       slides=result.get("slides"), action=result.get("action"), image=result.get("image"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+def slides_reply(topic, message):
+    """Build a deck, or ask what it should be about."""
+    data = class_store.load(g.uid)
+    cls = None
+    for cm in classes.CLASS_WORD_RE.finditer(message):
+        cls = class_store.find_class(g.uid, cm.group("cls"))
+        if cls:
+            break
+    if not topic and not cls:
+        opts = [{"label": f"My {k} notes", "description": f"{len(v)} notes", "send": f"make slides from my {k.lower()} notes"}
+                for k, v in list(data.items())[:2]]
+        opts += [{"label": t, "description": "Example topic", "send": f"make slides about {t.lower()}"}
+                 for t in ("Volcanoes", "The Roman Empire", "Photosynthesis")][:4 - len(opts)]
+        return "Sure, I'll make you a slide deck 🎞️", {"agent": "slides", "source": "tool", "ask": {
+            "header": "Slides", "question": "What should the slides be about?", "options": opts}}
+    use_notes = cls and re.search(r"\bnotes?\b|\bclass\b", message, re.I)
+    deck, where = slides.build(topic, brain=brain, ency=brain.encyclopedia,
+                               class_notes=(cls, data[cls]) if use_notes else None)
+    if not deck:
+        return (f"I couldn't find enough about **{topic or cls}** to make slides. If you're offline, try "
+                "again when you're online, or give me notes on it first."), {"agent": "slides", "source": "tool"}
+    src = {"wikipedia": "from Wikipedia", "encyclopedia": "from the offline encyclopedia",
+           "notes": "from your class notes", "brain": "from what I know"}[where]
+    return (f"🎞️ Here's your deck on **{deck['title']}** ({len(deck['slides']) + 1} slides, {src}). Flip through it, "
+            "present it full screen, pick a theme, or download it for PowerPoint."), \
+        {"agent": "slides", "source": "tool", "slides": deck}
+
+
+@app.post("/api/screen/do")
+def screen_do():
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify({"error": "Screen control only works on this computer."}), 403
+    try:
+        return jsonify({"ok": True, "message": screen.do((request.get_json(silent=True) or {}).get("id", ""))})
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"error": str(e)}), 400
+
+
+@app.get("/api/screenshots/<name>")
+def screenshot_file(name):
+    if request.remote_addr not in ("127.0.0.1", "::1") or not re.fullmatch(r"shot-[\d-]+\.png", name):
+        return jsonify({"error": "Not found."}), 404
+    path = screen.SHOTS_DIR / name
+    return send_file(path) if path.exists() else (jsonify({"error": "Not found."}), 404)
+
+
+@app.post("/api/slides/pptx")
+def slides_pptx():
+    deck = (request.get_json(silent=True) or {}).get("deck")
+    if not isinstance(deck, dict) or not isinstance(deck.get("slides"), list):
+        return jsonify({"error": "No slides."}), 400
+    try:
+        data = slides.to_pptx(deck)
+    except Exception as e:  # noqa: BLE001
+        return jsonify({"error": f"Couldn't make the PowerPoint ({e})."}), 500
+    name = re.sub(r"[^\w -]", "", deck.get("title", "slides"))[:50] or "slides"
+    return send_file(io.BytesIO(data), as_attachment=True, download_name=f"{name}.pptx",
+                     mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation")
 
 
 # ---- 🏠 Home screen: what's coming up, and ideas made for you ---------------
@@ -230,13 +316,13 @@ def home_screen():
         d["when"] = study.when_text(d["days"])
     ideas = []
     if due:
-        ideas.append({"emoji": "🎯", "title": f"Study for {due[0]['class']}",
+        ideas.append({"emoji": "🎯", "icon": "quiz", "title": f"Study for {due[0]['class']}",
                       "ask": f"Quiz me on {due[0]['class'].lower()}"})
     for cls in sorted(data, key=lambda k: -data[k][-1]["time"]):
         if len(ideas) >= 2:
             break
         if not any(cls.lower() in i["ask"] for i in ideas):
-            ideas.append({"emoji": "🃏", "title": f"{cls} flashcards", "ask": f"Flashcards for {cls.lower()}"})
+            ideas.append({"emoji": "🃏", "icon": "cards", "title": f"{cls} flashcards", "ask": f"Flashcards for {cls.lower()}"})
     return jsonify({"hello": hello, "due": due, "ideas": ideas, "classes": len(data)})
 
 
