@@ -562,3 +562,6 @@ body { font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI"
 .up-row:hover { border-color: #8b5cf6; }
 .up-row .soon { color: #f59e0b; font-weight: 600; }
 @media (min-width: 980px) { .suggestions { grid-template-columns: repeat(3, 1fr); } }
+
+.auto-update-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; cursor: pointer; flex-wrap: wrap; }
+.update-bar .auto-update-row { margin-top: 0; }

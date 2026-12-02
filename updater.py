@@ -28,6 +28,8 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import zipfile
@@ -40,7 +42,11 @@ API = os.environ.get("NEURAL_UPDATE_API", "https://api.github.com")
 IS_GIT = (BASE_DIR / ".git").exists()
 # Off for Git checkouts (use `git pull`) and for hosted servers.
 ENABLED = os.environ.get("NEURAL_UPDATES", "0" if IS_GIT else "1") == "1"
-CHECK_EVERY = 6 * 3600
+CHECK_EVERY = 120          # a tiny "anything new?" question to GitHub every 2 minutes
+FULL_CHECK_EVERY = 6 * 3600
+RAW = os.environ.get("NEURAL_UPDATE_RAW", "https://raw.githubusercontent.com")
+SETTINGS_FILE = SAVE_DIR / "update_settings.json"
+JUST_UPDATED_FILE = SAVE_DIR / "just_updated.json"
 
 MANIFEST_FILE = SAVE_DIR / "update_manifest.json"
 BACKUP_DIR = SAVE_DIR / "backups"
@@ -54,8 +60,30 @@ state = {
     "enabled": ENABLED, "is_git": IS_GIT, "available": False, "checking": False,
     "applying": False, "stage": "", "error": None, "last_check": None,
     "online": None, "commit": None, "message": "", "date": "", "changed": [],
-    "installed": None, "can_undo": False, "boot_id": BOOT_ID,
+    "installed": None, "can_undo": False, "boot_id": BOOT_ID, "auto": False, "just_updated": None,
 }
+_quick = {"etag": None, "sha": None, "full_at": 0}
+
+
+def _load_settings():
+    try:
+        return json.loads(SETTINGS_FILE.read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def set_auto(on):
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SETTINGS_FILE.write_text(json.dumps({**_load_settings(), "auto": bool(on)}))
+    state["auto"] = bool(on)
+
+
+state["auto"] = bool(_load_settings().get("auto", False))
+try:  # "Neural just updated itself" message for the page, shown once
+    state["just_updated"] = json.loads(JUST_UPDATED_FILE.read_text())
+    JUST_UPDATED_FILE.unlink()
+except Exception:  # noqa: BLE001
+    pass
 _pending = {}
 
 
@@ -100,6 +128,26 @@ def _get(url, raw=False, timeout=10):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read()
     return data if raw else json.loads(data)
+
+
+def quick_changed():
+    """Has GitHub's newest commit changed? One tiny request; "not modified"
+    answers don't count against GitHub's limit."""
+    headers = {"User-Agent": "Neural-updater", "Accept": "application/vnd.github.sha"}
+    if _quick["etag"]:
+        headers["If-None-Match"] = _quick["etag"]
+    req = urllib.request.Request(f"{API}/repos/{REPO}/commits/{BRANCH}", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            sha = r.read().decode().strip()
+            _quick["etag"] = r.headers.get("ETag")
+    except urllib.error.HTTPError as e:
+        if e.code == 304:
+            return False
+        raise
+    changed = sha != _quick["sha"]
+    _quick["sha"] = sha
+    return changed
 
 
 def check():
@@ -183,15 +231,26 @@ def _apply(restart_fn):
     backup = None
     try:
         sha = _pending["sha"]
-        data = _get(f"{API}/repos/{REPO}/zipball/{sha}", raw=True, timeout=120)
-        zf = zipfile.ZipFile(io.BytesIO(data))
         files = {}
-        for info in zf.infolist():
-            if info.is_dir():
-                continue
-            path = info.filename.split("/", 1)[1]  # drop "owner-repo-sha/"
-            if tracked(path):
-                files[path] = zf.read(info)
+        wanted = [c["path"] for c in _pending["changed"]]
+        if len(wanted) <= 40:
+            # Small update: download just the files that changed (much faster).
+            try:
+                for i, path in enumerate(wanted):
+                    state["stage"] = f"Downloading {i + 1} of {len(wanted)}"
+                    files[path] = _get(f"{RAW}/{REPO}/{sha}/{urllib.parse.quote(path)}", raw=True, timeout=60)
+            except Exception:  # noqa: BLE001
+                files = {}
+        if len(files) != len(wanted):
+            state["stage"] = "Downloading"
+            data = _get(f"{API}/repos/{REPO}/zipball/{sha}", raw=True, timeout=120)
+            zf = zipfile.ZipFile(io.BytesIO(data))
+            for info in zf.infolist():
+                if info.is_dir():
+                    continue
+                path = info.filename.split("/", 1)[1]  # drop "owner-repo-sha/"
+                if tracked(path):
+                    files[path] = zf.read(info)
 
         state["stage"] = "Backing up"
         backup = BACKUP_DIR / time.strftime("%Y%m%d-%H%M%S")
@@ -232,8 +291,11 @@ def _apply(restart_fn):
             if r.returncode != 0:
                 raise RuntimeError("Installing packages failed: " + r.stderr[-300:])
 
-        save_manifest({"commit": sha, "time": int(time.time()),
-                       "files": {p: blob_sha(d) for p, d in files.items()}})
+        files_now = {**(old_manifest or {}).get("files", {}), **{p: blob_sha(d) for p, d in files.items()}}
+        for path in _pending["deleted"]:
+            files_now.pop(path, None)
+        save_manifest({"commit": sha, "time": int(time.time()), "files": files_now})
+        JUST_UPDATED_FILE.write_text(json.dumps({"commit": sha[:7], "message": state.get("message", "")}))
         state.update(stage="Restarting", available=False)
         threading.Timer(1.0, restart_fn).start()
     except Exception as e:  # noqa: BLE001
@@ -276,7 +338,9 @@ def undo_last(restart_fn):
     return True
 
 
-def start_background_checks():
+def start_background_checks(restart_fn=None, busy_fn=None):
+    """Checks GitHub every 2 minutes. With "update automatically" on, installs
+    new versions by itself (waiting until Neural isn't training or chatting)."""
     _refresh_local()
     if not ENABLED:
         return
@@ -284,6 +348,17 @@ def start_background_checks():
     def loop():
         time.sleep(3)
         while True:
-            check()
+            try:
+                due = time.time() - _quick["full_at"] > FULL_CHECK_EVERY
+                if quick_changed() or due:
+                    _quick["full_at"] = time.time()
+                    check()
+                else:
+                    state.update(online=True, last_check=int(time.time()))
+            except Exception as e:  # noqa: BLE001 - offline
+                state.update(online=False, error=_friendly(e), last_check=int(time.time()))
+            if state["auto"] and state["available"] and not state["applying"] and restart_fn \
+                    and not (busy_fn and busy_fn()):
+                apply_async(restart_fn)
             time.sleep(CHECK_EVERY)
     threading.Thread(target=loop, daemon=True).start()

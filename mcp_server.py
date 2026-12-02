@@ -16,6 +16,7 @@ Example Claude Desktop config (use your own paths):
 """
 
 import json
+import urllib.error
 import os
 import sys
 
@@ -50,6 +51,10 @@ TOOLS = [
          "query": {"type": "string"},
          "limit": {"type": "integer", "description": "How many results (default 5)"}},
          "required": ["query"]}},
+    {"name": "update_neural",
+     "description": "Make Neural check GitHub and install the newest version right now (it restarts "
+                    "itself). Use after pushing changes to the trial_AI repo.",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "list_agents",
      "description": "List Neural's subject agents and how many topics each one knows.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -90,6 +95,23 @@ def call_tool(name, args):
             found.append(f"- [{agent}] {intent['patterns'][0]} -> {intent['responses'][0]} "
                          f"(match {min(score, 1):.0%})")
         return text("\n".join(found) or "Nothing found.")
+    if name == "update_neural":
+        import os
+        import urllib.request
+        port = os.environ.get("PORT", "5000")
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/update/now", data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                res = json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            res = json.loads(e.read() or b"{}")
+        except OSError:
+            return "Neural isn't running. Start it (start.bat / start.command) and it will update by itself."
+        if res.get("error"):
+            return res["error"]
+        return (f"Updating Neural to: {res['message']}. It restarts in a few seconds." if res.get("updated")
+                else "Neural is already up to date.")
     if name == "list_agents":
         lines = [f"- {a['emoji']} {a['name']} ({a['id']}): {a['about']} [{a['topics']} topics]"
                  for a in b.stats()["agents"]]
