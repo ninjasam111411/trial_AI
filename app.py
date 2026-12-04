@@ -967,6 +967,46 @@ def classes_upload():
     return jsonify({"ok": True, "class": cls, "note": {**note, "text": note["text"][:300]}})
 
 
+# ---- ✏️ Notes pages (type or draw) ----------------------------------------
+import notepages
+
+
+@app.get("/api/pages")
+def pages_list():
+    return jsonify({"pages": notepages.pages(g.uid), "classes": sorted(class_store.load(g.uid))})
+
+
+@app.get("/api/pages/<page_id>")
+def pages_get(page_id):
+    try:
+        page = notepages.load(g.uid, page_id)
+    except ValueError:
+        page = None
+    if not page:
+        return jsonify({"error": "That page is gone."}), 404
+    return jsonify(page)
+
+
+@app.post("/api/pages")
+def pages_save():
+    data = request.get_json(silent=True) or {}
+    try:
+        page = notepages.save(g.uid, class_store, data)
+    except ValueError:
+        return jsonify({"error": "Bad page."}), 400
+    return jsonify({"ok": True, "id": page["id"], "updated": page["updated"],
+                    "read": {d["id"]: d["text"] for d in page["drawings"]}})
+
+
+@app.post("/api/pages/<page_id>/delete")
+def pages_delete(page_id):
+    try:
+        notepages.delete(g.uid, class_store, page_id)
+    except ValueError:
+        return jsonify({"error": "Bad page."}), 400
+    return jsonify({"ok": True})
+
+
 @app.post("/api/classes/delete")
 def classes_delete():
     data = request.get_json(silent=True) or {}

@@ -11,6 +11,7 @@ CHECKS = [
     ("GET", "/api/stats", None),
     ("GET", "/api/home", None),
     ("GET", "/api/update", None),
+    ("GET", "/api/pages", None),
     ("POST", "/api/chat", {"message": "hi"}),
     ("POST", "/api/chat", {"message": "what is 2 plus 2"}),
     ("POST", "/api/chat", {"message": "how many days until christmas"}),

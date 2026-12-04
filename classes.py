@@ -96,6 +96,37 @@ class Classes:
             self._save(owner, data)
         return key, note
 
+    def upsert_note(self, owner, cls, note_id, text, source="notes page"):
+        """Add a note with a fixed id, or replace it if it's already there (notes pages use this)."""
+        cls = tidy_name(cls)
+        with _lock:
+            data = self.load(owner)
+            key = next((k for k in data if k.lower() == cls.lower()), cls)
+            notes = data.setdefault(key, [])
+            note = {"id": note_id, "text": text.strip(), "time": int(time.time()), "source": source}
+            for i, n in enumerate(notes):
+                if n["id"] == note_id:
+                    notes[i] = note
+                    break
+            else:
+                notes.append(note)
+            self._save(owner, data)
+        return key, note
+
+    def remove_note_anywhere(self, owner, note_id):
+        with _lock:
+            data = self.load(owner)
+            changed = False
+            for k in list(data):
+                keep = [n for n in data[k] if n["id"] != note_id]
+                if len(keep) != len(data[k]):
+                    changed = True
+                    data[k] = keep
+                    if not keep:
+                        del data[k]
+            if changed:
+                self._save(owner, data)
+
     def delete_note(self, owner, cls, note_id):
         with _lock:
             data = self.load(owner)

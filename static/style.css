@@ -730,3 +730,54 @@ button.ask-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(13
 .phone-url { font-size: 17px; word-break: break-all; }
 .phone-pin { font-size: 30px; letter-spacing: .25em; color: #a78bfa; }
 .voice-mode[hidden], .phone-box[hidden] { display: none !important; }
+
+/* ✏️ notes pages */
+.modal-card.xwide { width: min(1120px, 100%); }
+.np-cta { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; margin-bottom: 10px; border-radius: 12px; cursor: pointer;
+  border: 1px dashed rgba(139, 92, 246, .55); background: rgba(139, 92, 246, .08); color: inherit; font: inherit; text-align: left; }
+.np-cta:hover { background: rgba(139, 92, 246, .16); }
+.np { display: grid; grid-template-columns: 210px 1fr; gap: 14px; min-height: 60vh; }
+.np-side { display: flex; flex-direction: column; gap: 8px; border-right: 1px solid var(--border); padding-right: 12px; }
+.np-pages { display: flex; flex-direction: column; gap: 4px; overflow: auto; max-height: 62vh; }
+.np-page { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.np-page:hover { background: rgba(255, 255, 255, .05); }
+.np-page.on { border-color: rgba(139, 92, 246, .5); background: rgba(139, 92, 246, .12); }
+.np-page b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.np-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.np-top input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255, 255, 255, .04); color: inherit; font: inherit; }
+#np-title { flex: 1 1 220px; font-size: 18px; font-weight: 700; }
+#np-class { width: 170px; }
+.np-tools { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; padding: 6px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255, 255, 255, .03); }
+.np-tools button { padding: 5px 10px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.np-tools button:hover { background: rgba(255, 255, 255, .08); }
+.np-tools .sep { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
+.np-tools .np-draw-btn { border-color: rgba(139, 92, 246, .5); background: rgba(139, 92, 246, .14); font-weight: 600; }
+.np-editor { flex: 1; min-height: 46vh; max-height: 62vh; overflow: auto; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--border);
+  background: rgba(255, 255, 255, .03); line-height: 1.6; outline: none; }
+.np-editor:focus { border-color: rgba(139, 92, 246, .5); }
+.np-editor:empty::before { content: attr(data-placeholder); color: var(--muted, #8a8aa0); }
+.np-editor h1 { font-size: 24px; margin: 8px 0 4px; } .np-editor h2 { font-size: 18px; margin: 8px 0 2px; }
+.np-editor ul { margin: 4px 0; padding-left: 22px; }
+.np-editor mark, .np-editor [style*="background"] { color: #1f2937; border-radius: 3px; }
+.np-editor .chk { display: flex; gap: 8px; align-items: baseline; }
+.np-editor .chk input { accent-color: #8b5cf6; transform: translateY(1px); }
+.np-editor .chk.done { color: var(--muted, #8a8aa0); text-decoration: line-through; }
+.draw-block { margin: 10px 0; padding: 0; border-radius: 12px; overflow: hidden; border: 1px solid var(--border); background: #fdfcf7; user-select: none; }
+.draw-block canvas { display: block; touch-action: none; cursor: crosshair;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, rgba(59, 130, 246, .18) 31px 32px); }
+.draw-bar { display: flex; gap: 4px; align-items: center; padding: 6px 8px; background: #f1efe6; border-bottom: 1px solid #e3e0d3; }
+.draw-bar .grow { flex: 1; }
+.draw-bar .swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #c9c5b6; cursor: pointer; }
+.draw-bar .swatch.on { box-shadow: 0 0 0 2px #8b5cf6; }
+.draw-bar .tool { padding: 3px 9px; border-radius: 8px; border: 1px solid #d8d4c4; background: #fff; color: #1f2937; font: inherit; font-size: 13px; cursor: pointer; }
+.draw-bar .tool.on { border-color: #8b5cf6; background: #ede9fe; }
+.draw-bar .tool.danger { color: #b91c1c; }
+.draw-read { padding: 6px 10px; background: #f7f5ee; color: #57534e !important; border-top: 1px solid #e3e0d3; }
+.np-foot { margin: 0; }
+@media (max-width: 760px) {
+  .np { grid-template-columns: 1fr; }
+  .np-side { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .np-pages { flex-direction: row; overflow-x: auto; max-height: none; }
+  .np-page { min-width: 140px; }
+}

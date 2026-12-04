@@ -373,9 +373,45 @@
       </div>
       <div class="ctabs">
         <button type="button" class="ctab on" data-tab="notes">📓 Notes</button>
+        <button type="button" class="ctab" data-tab="write">✏️ Write</button>
         <button type="button" class="ctab" data-tab="planner">📅 Planner</button>
       </div>
+      <div id="write-pane" hidden>
+        <div class="np">
+          <aside class="np-side">
+            <button id="np-new" class="primary" type="button">+ New page</button>
+            <div id="np-pages" class="np-pages"></div>
+          </aside>
+          <section class="np-main">
+            <div class="np-top">
+              <input id="np-title" placeholder="Title" maxlength="120">
+              <input id="np-class" list="class-names" placeholder="Class (e.g. Science)" maxlength="40">
+              <span id="np-status" class="muted small"></span>
+              <button id="np-ask" class="ghost" type="button" title="Ask Neural about this page">💬 Ask</button>
+              <button id="np-delete" class="icon-btn" type="button" title="Delete page">🗑</button>
+            </div>
+            <div class="np-tools" id="np-tools">
+              <button type="button" data-cmd="h1" title="Big heading"><b>H1</b></button>
+              <button type="button" data-cmd="h2" title="Small heading"><b>H2</b></button>
+              <button type="button" data-cmd="bold" title="Bold (⌘B)"><b>B</b></button>
+              <button type="button" data-cmd="italic" title="Italic (⌘I)"><i>I</i></button>
+              <button type="button" data-cmd="underline" title="Underline (⌘U)"><u>U</u></button>
+              <button type="button" data-cmd="mark" title="Highlight">🖍</button>
+              <span class="sep"></span>
+              <button type="button" data-cmd="ul" title="Bullets">• List</button>
+              <button type="button" data-cmd="chk" title="Checklist">☑ To-do</button>
+              <span class="sep"></span>
+              <button type="button" data-cmd="draw" class="np-draw-btn" title="Add a box to write or draw in">✏️ Write by hand</button>
+            </div>
+            <div id="np-editor" class="np-editor" contenteditable="true" spellcheck="true"
+              data-placeholder="Start typing your notes... (try # for a heading, - for bullets, [] for a to-do)"></div>
+            <p class="muted small np-foot">Neural reads everything on your pages, including your handwriting. In chat, ask things like
+              <i>"what did I write in science?"</i>, and dates like <i>"test friday"</i> show up in your Planner.</p>
+          </section>
+        </div>
+      </div>
       <div id="class-notes-pane">
+      <button type="button" class="np-cta" id="np-cta">✏️ <b>Write notes on a page</b> <span class="muted small">type or write by hand, and Neural reads it</span></button>
       <p class="muted small">Tell Neural what's happening in class and give it your notes, and it knows what you're doing.
         In chat you can say <i>"in history we're learning about the civil war"</i>, <i>"math notes: test friday on fractions"</i>,
         or attach a file and say <i>"these are my science notes"</i>. Then ask <i>"what are we doing in history?"</i>
