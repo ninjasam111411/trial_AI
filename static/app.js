@@ -1624,7 +1624,10 @@ function classesTab(tab) {
   document.querySelectorAll("#classes-modal .ctab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   $("#class-notes-pane").hidden = tab !== "notes";
   $("#planner-pane").hidden = tab !== "planner";
+  $("#write-pane").hidden = tab !== "write";
+  classesModal.querySelector(".modal-card").classList.toggle("xwide", tab === "write");
   if (tab === "planner") renderPlanner();
+  if (tab === "write") npOpenList();
 }
 document.querySelectorAll("#classes-modal .ctab").forEach((b) => (b.onclick = () => classesTab(b.dataset.tab)));
 async function openClasses(tab) {
@@ -1651,6 +1654,11 @@ async function openClasses(tab) {
       const del = el("button", "link", "Delete");
       del.onclick = async () => { await api("/api/classes/delete", { method: "POST", body: JSON.stringify({ class: name, note: n.id }) }); openClasses(); };
       meta.append(" ", del);
+      if (n.id.startsWith("page-")) {
+        const open = el("button", "link", "Open page");
+        open.onclick = () => { classesTab("write"); npLoad(n.id.slice(5)); };
+        meta.append(" ", open);
+      }
       row.append(meta, el("div", "", n.text.length > 400 ? n.text.slice(0, 400) + "..." : n.text));
       box.append(row);
     }
@@ -1681,6 +1689,318 @@ $("#class-file").onchange = async (e) => {
     toast(`📓 Saved ${f.name} to ${d.class}`, "good"); openClasses();
   } catch (err) { toast(err.message, "bad"); }
 };
+
+// ---------- ✏️ Notes pages: type or write by hand ----------
+const np = { id: null, timer: null, saving: false, again: false, dirty: false };
+const npEd = $("#np-editor");
+const npUid = () => Math.random().toString(36).slice(2, 10);
+$("#np-cta").onclick = () => classesTab("write");
+
+async function npOpenList(selectFirst = true) {
+  let d;
+  try { d = await api("/api/pages"); } catch (err) { return toast(err.message, "bad"); }
+  const list = $("#np-pages");
+  list.innerHTML = "";
+  if (!d.pages.length) list.append(el("div", "muted small", "No pages yet."));
+  for (const p of d.pages) {
+    const b = el("button", "np-page" + (p.id === np.id ? " on" : ""));
+    b.type = "button";
+    b.append(el("b", "", p.title || "Untitled"), el("small", "muted", `${p.class || "No class"} · ${new Date(p.updated * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`));
+    b.onclick = () => npLoad(p.id);
+    list.append(b);
+  }
+  if (selectFirst && !np.id) d.pages.length ? npLoad(d.pages[0].id) : npBlank();
+}
+
+async function npFlush() {
+  if (np.dirty) { clearTimeout(np.timer); await npSave(); }
+}
+
+function npBlank() {
+  np.id = null; np.dirty = false;
+  $("#np-title").value = ""; npEd.innerHTML = "";
+  const last = store.get("neural-np-class") || "";
+  $("#np-class").value = last;
+  $("#np-status").textContent = "";
+  npEd.focus();
+}
+
+async function npLoad(id) {
+  await npFlush();
+  let p;
+  try { p = await api("/api/pages/" + id); } catch (err) { return toast(err.message, "bad"); }
+  np.id = p.id; np.dirty = false;
+  $("#np-title").value = p.title || "";
+  $("#np-class").value = p.class || "";
+  npEd.innerHTML = p.html || "";
+  const draws = Object.fromEntries((p.drawings || []).map((d) => [d.id, d]));
+  npEd.querySelectorAll("figure[data-draw]").forEach((f) => npDrawBlock(f, draws[f.dataset.draw]));
+  npEd.querySelectorAll('input[type="checkbox"]').forEach(npHookCheck);
+  $("#np-status").textContent = "Saved ✓";
+  document.querySelectorAll(".np-page").forEach((b) => b.classList.remove("on"));
+  npOpenList(false);
+}
+
+$("#np-new").onclick = async () => { await npFlush(); npBlank(); npOpenList(false); };
+
+// what Neural reads: typed text in reading order ([x] / [ ] for to-dos), drawings read on the server
+function npText(node) {
+  let out = "";
+  for (const c of node.childNodes) {
+    if (c.nodeType === 3) out += c.textContent;
+    else if (c.nodeType === 1) {
+      if (c.matches("figure")) continue;
+      if (c.matches('input[type="checkbox"]')) { out += c.checked ? "[x] " : "[ ] "; continue; }
+      if (c.matches("br")) { out += "\n"; continue; }
+      const block = /^(DIV|P|H1|H2|H3|LI|UL|OL)$/.test(c.tagName);
+      if (c.tagName === "LI") out += "- ";
+      out += npText(c);
+      if (block && !out.endsWith("\n")) out += "\n";
+    }
+  }
+  return out;
+}
+
+function npChanged(delay = 1200) {
+  np.dirty = true;
+  $("#np-status").textContent = "Editing...";
+  clearTimeout(np.timer);
+  np.timer = setTimeout(npSave, delay);
+}
+
+async function npSave() {
+  if (np.saving) { np.again = true; return; }
+  const title = $("#np-title").value.trim(), cls = $("#np-class").value.trim();
+  const text = npText(npEd).replace(/\n{3,}/g, "\n\n").trim();
+  const drawings = [...npEd.querySelectorAll("figure[data-draw]")].filter((f) => f._draw && !f._draw.empty())
+    .map((f) => ({ id: f.dataset.draw, png: f._draw.png() }));
+  if (!title && !text && !drawings.length) { np.dirty = false; $("#np-status").textContent = ""; return; }
+  const copy = npEd.cloneNode(true);
+  copy.querySelectorAll("figure[data-draw]").forEach((f) => (f.innerHTML = ""));
+  np.saving = true; np.dirty = false;
+  $("#np-status").textContent = drawings.length ? "Saving & reading your writing..." : "Saving...";
+  try {
+    const r = await api("/api/pages", { method: "POST", body: JSON.stringify({ id: np.id, title, class: cls, text, html: copy.innerHTML, drawings }) });
+    const isNew = !np.id;
+    np.id = r.id;
+    if (cls) store.set("neural-np-class", cls);
+    for (const [id, t] of Object.entries(r.read)) {
+      const f = npEd.querySelector(`figure[data-draw="${id}"]`);
+      if (f && f._draw) f._draw.setRead(t);
+    }
+    $("#np-status").textContent = cls ? "Saved ✓" : "Saved ✓ · add a class so Neural files it";
+    if (isNew) npOpenList(false);
+  } catch (err) { np.dirty = true; $("#np-status").textContent = "Not saved: " + err.message; }
+  np.saving = false;
+  if (np.again) { np.again = false; npSave(); }
+}
+
+npEd.addEventListener("input", () => { npShortcuts(); npChanged(); });
+$("#np-title").addEventListener("input", () => npChanged());
+$("#np-class").addEventListener("change", () => npChanged(200));
+
+function npBlockAtCaret() {
+  const sel = getSelection();
+  if (!sel.rangeCount) return null;
+  let n = sel.anchorNode;
+  while (n && n !== npEd && !(n.nodeType === 1 && /^(DIV|P|H1|H2|H3|LI)$/.test(n.tagName))) n = n.parentNode;
+  return n === npEd ? null : n;
+}
+function npCaretToEnd(node) {
+  const r = document.createRange(); r.selectNodeContents(node); r.collapse(false);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+}
+function npHookCheck(cb) {
+  cb.onchange = () => { cb.toggleAttribute("checked", cb.checked); cb.parentElement.classList.toggle("done", cb.checked); npChanged(400); };
+}
+function npChecklist(block) {
+  const row = document.createElement("div");
+  row.className = "chk";
+  const cb = document.createElement("input");
+  cb.type = "checkbox"; npHookCheck(cb);
+  const keep = block && block.textContent.replace(/\u00a0/g, " ").trim();
+  row.append(cb, document.createTextNode(keep ? " " + keep : "\u00a0"));
+  if (block && block.parentNode) block.replaceWith(row);
+  else insertNodeAtCaret(row);
+  npCaretToEnd(row);
+  return row;
+}
+function insertNodeAtCaret(node) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !npEd.contains(sel.anchorNode)) { npEd.append(node); return; }
+  const blk = npBlockAtCaret();
+  if (blk) blk.after(node); else { const r = sel.getRangeAt(0); r.collapse(false); r.insertNode(node); }
+}
+// markdown-style shortcuts: "# " heading, "## " small heading, "- " bullets, "[] " to-do
+function npShortcuts() {
+  const sel = getSelection(), tn = sel.anchorNode;
+  if (!tn || tn.nodeType !== 3 || !npEd.contains(tn)) return;
+  const blk = npBlockAtCaret();
+  if (blk && blk.tagName === "LI" && /^[-*][ \u00a0]/.test(tn.textContent) && sel.anchorOffset === 2) {  // already a bullet
+    tn.textContent = tn.textContent.slice(2); npCaretToEnd(blk); return;
+  }
+  if (blk && (blk.tagName === "LI" || /^H[123]$/.test(blk.tagName) || blk.classList.contains("chk"))) return;
+  if (blk && blk.firstChild !== tn) return;
+  const m = tn.textContent.replace(/\u00a0/g, " ").match(/^(##|#|[-*]|\[\s?\]) /);
+  if (!m || sel.anchorOffset !== m[0].length) return;
+  tn.textContent = tn.textContent.slice(m[0].length);
+  let target = blk;
+  if (!target) {  // text sitting right in the page: wrap it in its own line first
+    target = document.createElement("div");
+    tn.replaceWith(target); target.append(tn);
+  }
+  if (!tn.textContent) target.innerHTML = "<br>";
+  const r = document.createRange(); r.setStart(target, 0); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+  if (m[1] === "#" || m[1] === "##") document.execCommand("formatBlock", false, m[1] === "#" ? "h1" : "h2");
+  else if (m[1] === "-" || m[1] === "*") document.execCommand("insertUnorderedList");
+  else npChecklist(target);
+}
+npEd.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey) return;
+  const blk = npBlockAtCaret();
+  if (blk && blk.classList.contains("chk")) {
+    e.preventDefault();
+    if (!blk.textContent.replace(/\u00a0/g, "").trim()) { const d = document.createElement("div"); d.append(document.createElement("br")); blk.replaceWith(d); npCaretToEnd(d); }
+    else { const row = npChecklist(null); blk.after(row); npCaretToEnd(row); }
+    npChanged();
+  } else if (blk && /^H[123]$/.test(blk.tagName)) {
+    e.preventDefault();
+    const d = document.createElement("div"); d.append(document.createElement("br")); blk.after(d); npCaretToEnd(d); npChanged();
+  }
+});
+
+document.querySelectorAll("#np-tools button").forEach((b) => {
+  b.onmousedown = (e) => e.preventDefault();  // keep the cursor in the page
+  b.onclick = () => {
+    const c = b.dataset.cmd;
+    if (!npEd.contains(getSelection().anchorNode) && c !== "draw") npEd.focus();
+    if (c === "h1" || c === "h2") { const blk = npBlockAtCaret(); document.execCommand("formatBlock", false, blk && blk.tagName === c.toUpperCase() ? "div" : c); }
+    else if (c === "ul") document.execCommand("insertUnorderedList");
+    else if (c === "chk") npChecklist(npBlockAtCaret());
+    else if (c === "mark") document.execCommand("hiliteColor", false, "#fde68a");
+    else if (c === "draw") {
+      const f = document.createElement("figure");
+      f.dataset.draw = npUid();
+      f.className = "draw-block"; f.contentEditable = "false";
+      insertNodeAtCaret(f);
+      const after = document.createElement("div"); after.append(document.createElement("br")); f.after(after);
+      npDrawBlock(f, null);
+      f.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else document.execCommand(c);
+    npChanged();
+  };
+});
+
+// ✍️ a box to write or draw in (finger, stylus or trackpad)
+function npDrawBlock(fig, saved) {
+  fig.className = "draw-block"; fig.contentEditable = "false"; fig.innerHTML = "";
+  const bar = el("div", "draw-bar");
+  const colors = ["#1f2937", "#2563eb", "#dc2626", "#16a34a"];
+  let color = colors[0], size = 3, erase = false;
+  const canvas = document.createElement("canvas");
+  const read = el("div", "draw-read muted small", saved?.text ? "📖 Neural read: " + saved.text : "Write here. Neural reads your handwriting when you pause.");
+  const swatches = colors.map((c) => {
+    const s = el("button", "swatch" + (c === color ? " on" : ""));
+    s.type = "button"; s.style.background = c; s.title = "Pen color";
+    s.onclick = () => { color = c; erase = false; bar.querySelectorAll(".swatch,.eraser").forEach((x) => x.classList.remove("on")); s.classList.add("on"); };
+    return s;
+  });
+  const thick = el("button", "tool", "✒️"); thick.type = "button"; thick.title = "Pen size";
+  thick.onclick = () => { size = size === 3 ? 6 : size === 6 ? 1.6 : 3; thick.textContent = size === 6 ? "🖊️" : size === 1.6 ? "✏️" : "✒️"; };
+  const eraser = el("button", "tool eraser", "🧽"); eraser.type = "button"; eraser.title = "Eraser";
+  eraser.onclick = () => { erase = true; bar.querySelectorAll(".swatch").forEach((x) => x.classList.remove("on")); eraser.classList.add("on"); };
+  const undoB = el("button", "tool", "↶"); undoB.type = "button"; undoB.title = "Undo";
+  const clear = el("button", "tool", "Clear"); clear.type = "button";
+  const taller = el("button", "tool", "⇕"); taller.type = "button"; taller.title = "More room";
+  const remove = el("button", "tool danger", "✕"); remove.type = "button"; remove.title = "Remove this box";
+  bar.append(...swatches, thick, eraser, undoB, taller, clear, el("span", "grow"), remove);
+  fig.append(bar, canvas, read);
+
+  const ctx = canvas.getContext("2d");
+  const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  let h = saved?.h || 300, inked = !!saved, history = [];
+  function resize(keep) {
+    const img = keep ? canvas.toDataURL() : null;
+    const w = Math.max(280, npEd.clientWidth - 30);
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    canvas.style.width = w + "px"; canvas.style.height = h + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = ctx.lineJoin = "round";
+    if (img) { const i = new Image(); i.onload = () => ctx.drawImage(i, 0, 0, i.width / dpr, i.height / dpr); i.src = img; }
+  }
+  resize(false);
+  if (saved?.png) {
+    const i = new Image();
+    i.onload = () => {
+      h = Math.max(h, Math.round(i.height / (i.width / (canvas.width / dpr))));
+      resize(false);
+      ctx.drawImage(i, 0, 0, canvas.width / dpr, (i.height * canvas.width) / i.width / dpr);
+    };
+    i.src = saved.png;
+  }
+  let drawing = false, last = null, penSeen = false, readTimer = null;
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "pen") penSeen = true;
+    if (penSeen && e.pointerType === "touch") return;  // resting your palm while using a stylus
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    history.push(ctx.getImageData(0, 0, canvas.width, canvas.height)); if (history.length > 25) history.shift();
+    drawing = true; last = pos(e);
+    clearTimeout(readTimer);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return;
+    const p = pos(e);
+    const pressure = e.pointerType === "pen" && e.pressure ? 0.5 + e.pressure : 1;
+    ctx.globalCompositeOperation = erase ? "destination-out" : "source-over";
+    ctx.strokeStyle = color; ctx.lineWidth = erase ? 22 : size * pressure;
+    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
+    last = p; inked = true;
+  });
+  const end = () => {
+    if (!drawing) return;
+    drawing = false;
+    read.textContent = "✍️ ...";
+    npChanged(1800);  // reads your writing once you pause
+  };
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  undoB.onclick = () => { const s = history.pop(); if (s) { ctx.putImageData(s, 0, 0); npChanged(1800); } };
+  clear.onclick = () => { history.push(ctx.getImageData(0, 0, canvas.width, canvas.height)); ctx.clearRect(0, 0, canvas.width, canvas.height); inked = false; read.textContent = "Write here. Neural reads your handwriting when you pause."; npChanged(600); };
+  taller.onclick = () => { h += 200; resize(true); npChanged(1500); };
+  remove.onclick = () => { if (!inked || confirmRemove()) { fig.remove(); npChanged(300); } };
+  function confirmRemove() { return window.confirm("Remove this handwriting box?"); }
+  fig._draw = {
+    empty: () => !inked,
+    png() {  // white background so the handwriting reader sees dark ink on paper
+      const out = document.createElement("canvas");
+      out.width = canvas.width; out.height = canvas.height;
+      const o = out.getContext("2d");
+      o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0);
+      return out.toDataURL("image/png");
+    },
+    setRead(t) { read.textContent = t ? "📖 Neural read: " + t : "🤔 I couldn't read that yet. Try writing a bit bigger."; },
+  };
+}
+
+$("#np-delete").onclick = async () => {
+  if (!np.id) return npBlank();
+  if (!window.confirm("Delete this page? Neural will forget what's on it.")) return;
+  clearTimeout(np.timer);
+  await api(`/api/pages/${np.id}/delete`, { method: "POST" });
+  np.id = null; np.dirty = false;
+  toast("🗑 Page deleted", "good");
+  npOpenList(true);
+};
+$("#np-ask").onclick = async () => {
+  await npFlush();
+  const cls = $("#np-class").value.trim();
+  classesModal.hidden = true;
+  input.value = cls ? `In my ${cls} notes, ` : "In my notes, ";
+  input.focus();
+};
+window.addEventListener("beforeunload", () => { if (np.dirty) npSave(); });
 
 // ---------- 💡 What Neural remembers ----------
 async function renderAbout() {

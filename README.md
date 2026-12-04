@@ -397,3 +397,9 @@ Your best scores are saved for each notebook.
 After Neural installs an update, it tests itself (pages, Notebooks, a few chat questions) before you use it.
 If something broke, it puts the previous version back on its own, tells you, and skips that update until a fixed one comes out.
 If an update stops Neural from starting at all, the launcher undoes it instead.
+
+## ✏️ Write your notes in Neural
+Open **Classes → ✏️ Write**. Each page belongs to a class and saves as you go.
+- **Type**: use headings, bullets, highlights and to-do checkboxes. Shortcuts: `# ` for a heading, `- ` for bullets, `[] ` for a to-do.
+- **Write by hand**: click ✏️ to add a lined box, then write with your finger, a stylus or the trackpad. Pick a pen color or size, or use the eraser, undo or "more room". When you pause, Neural reads your handwriting and shows what it read underneath.
+Everything on a page becomes a class note. Ask *"what did I write in science?"*, and dates like *"test friday"* show up in your Planner.
