@@ -1,0 +1,90 @@
+/* Notebooks in Neural's own look: same colors, sidebar, chat bubbles and composer as the main chat. */
+html[data-theme="dark"] {
+  --page: #0b0c10; --panel: #15161d; --soft: #1c1d26; --soft2: #262833; --line: #262833; --text: #ececf1;
+  --muted: #8f92a3; --faint: #6b6e80; --accent: #8b7bff; --accentSoft: rgba(124, 108, 255, .16); --dark: #ececf1;
+  --onDark: #0b0c10; --danger: #f87171; --ok: #34d399; --hl: #3b3270; --hlEdge: #a99bff; --shadow: none;
+  --side: #101116; --user: #2a2b38;
+  --t-audio: #1c2340; --t-audio-i: #a8c7fa; --t-video: #17291f; --t-video-i: #8fd4a4;
+  --t-mind: #281d38; --t-mind-i: #d7aefb; --t-report: #2e2817; --t-report-i: #fdd663;
+  --t-cards: #33201f; --t-cards-i: #f6aea9; --t-quiz: #152c30; --t-quiz-i: #7fd8e0;
+  --t-info: #331b2a; --t-info-i: #fba9d6; --t-slides: #332617; --t-slides-i: #fcc983;
+  --t-table: #20253a; --t-table-i: #aab4f5;
+}
+html[data-theme="light"] {
+  --page: #fbfbfd; --panel: #ffffff; --soft: #f3f3f7; --soft2: #ebebf2; --line: #e3e3ea; --text: #17171c;
+  --muted: #6b6d7a; --faint: #8a8c99; --accent: #6857f5; --accentSoft: #efecff; --dark: #17171c; --onDark: #fff;
+  --danger: #dc2626; --ok: #059669; --hl: #efeaff; --hlEdge: #6857f5; --shadow: 0 1px 3px rgba(20, 20, 40, .08);
+  --side: #f3f3f7; --user: #f1effe;
+  --t-audio: #e8f0fe; --t-audio-i: #1a56c4; --t-video: #e6f4ea; --t-video-i: #137333;
+  --t-mind: #f3e8fd; --t-mind-i: #8430ce; --t-report: #fef7e0; --t-report-i: #b06000;
+  --t-cards: #fce8e6; --t-cards-i: #c5221f; --t-quiz: #e4f7fb; --t-quiz-i: #007b83;
+  --t-info: #fde7f3; --t-info-i: #b80672; --t-slides: #fff3e0; --t-slides-i: #c26401;
+  --t-table: #e8eaf6; --t-table-i: #3949ab;
+}
+body { font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: block; }
+h1, h2, h3, .welcome, .nbTitle { font-family: inherit; }
+
+/* ---- layout: sidebar + notebook ---- */
+#nbApp { display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+#nbMain { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#nbSide { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px;
+  padding: 14px 10px; min-height: 0; }
+.sideBrand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text);
+  text-decoration: none; padding: 2px 6px 6px; }
+.sideBrand img { border-radius: 8px; }
+.sideNew { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--panel); font-weight: 600; }
+.sideNew:hover { border-color: var(--accent); }
+.sideNew i { width: 18px; height: 18px; }
+.sideSearch { background: var(--panel); border: 1px solid transparent; border-radius: 10px; padding: 9px 12px; }
+.sideLabel { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint);
+  padding: 8px 8px 2px; }
+#sideList { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.sideItem { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  color: var(--muted); position: relative; }
+.sideItem:hover { background: var(--soft); color: var(--text); }
+.sideItem.on { background: var(--accentSoft); color: var(--text); font-weight: 600; }
+.sideItem .em { flex: none; }
+.sideItem .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sideItem .iconBtn { width: 26px; height: 26px; opacity: 0; }
+.sideItem:hover .iconBtn, .sideItem.on .iconBtn { opacity: .7; }
+.sideEmpty { color: var(--faint); font-size: 13px; padding: 8px 10px; }
+.sideBottom { border-top: 1px solid var(--line); padding-top: 8px; }
+.sideLink { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; color: var(--muted);
+  text-decoration: none; }
+.sideLink:hover { background: var(--soft); color: var(--text); }
+.sideLink i { width: 18px; height: 18px; }
+
+/* header: the sidebar has the logo now */
+#top { min-height: 56px; border-bottom: 1px solid var(--line); }
+#top .logo, #top .backChat { display: none; }
+.nbTitle { font-size: 16px; font-weight: 600; }
+.pill { background: var(--soft); color: var(--muted); }
+#tip { margin: 10px 16px 0; border-radius: 12px; background: var(--accentSoft); color: var(--text); }
+#nbView { padding: 12px 16px 16px; gap: 12px; }
+
+/* ---- panels ---- */
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+#chatPane { background: transparent; border: 0; }
+#chatPane .panelHead { display: none; }
+
+/* ---- chat: Neural's bubbles, avatar and composer ---- */
+.msg.user .bubble { background: var(--user); border-radius: 18px 18px 6px 18px; }
+.msg.assistant { position: relative; padding-left: 44px; }
+.msg.assistant::before { content: ""; position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 9px;
+  background: url("/static/icons/icon.svg") center / cover; box-shadow: 0 4px 14px -4px #7c6cff; }
+#composer { border-radius: 22px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--panel);
+  box-shadow: 0 0 0 1px transparent, 0 8px 30px -14px var(--accent); padding: 10px 12px; }
+#composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accentSoft); }
+.sendBtn { background: var(--accent); color: #fff; border-radius: 12px; }
+.primaryPill, .darkPill { background: var(--accent); color: #fff; }
+.outlinePill { border-color: var(--line); }
+.cite { background: var(--accentSoft); color: var(--accent); }
+
+/* home page isn't used (the sidebar lists your notebooks), but keep it themed */
+.welcome { background: linear-gradient(90deg, #a99bff, #38bdf8); -webkit-background-clip: text; background-clip: text; }
+
+@media (max-width: 820px) {
+  #nbApp { grid-template-columns: 1fr; }
+  #nbSide { display: none; }
+}

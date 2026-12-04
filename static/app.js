@@ -284,6 +284,19 @@ async function loadChatList() {
     item.onclick = () => openChat(c.id);
     list.append(item);
   }
+  // Notebooks show up here too, like chats (they open in the Notebooks page).
+  try {
+    const nbs = (await api("/api/nb")).notebooks.filter((n) => !q || n.name.toLowerCase().includes(q.toLowerCase()));
+    if (nbs.length) {
+      list.append(el("div", "side-label", "Notebooks"));
+      for (const n of nbs.slice(0, 8)) {
+        const item = el("a", "chat-item nb-item");
+        item.href = `/notebooks#${n.id}`;
+        item.append(icon("notebooks", 14), el("span", "", n.name));
+        list.append(item);
+      }
+    }
+  } catch {}
   $("#rename-chat").hidden = $("#export-chat").hidden = !currentId;
 }
 
