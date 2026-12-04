@@ -84,14 +84,21 @@ h1, h2, h3, .welcome, .nbTitle { font-family: inherit; }
 /* home page isn't used (the sidebar lists your notebooks), but keep it themed */
 .welcome { background: linear-gradient(90deg, #a99bff, #38bdf8); -webkit-background-clip: text; background-clip: text; }
 
-/* hide / show the sidebar */
+/* closed panels: one centered column of icons */
+.panel.collapsed .panelHead { justify-content: center; padding: 10px 0 0; gap: 0; min-height: 0; }
+.panel.collapsed .panelHead .grow { display: none; }
+.panel.collapsed .rail { padding-top: 6px; }
+
+/* hide / show the sidebar: the Neural logo and name stay, everything under them closes */
 .sideHead { display: flex; align-items: center; }
 .sideHead .sideBrand { flex: 1; }
-#sideShow { display: none; margin-right: 4px; }
-#nbApp { transition: grid-template-columns .2s; }
+#sideShow, .topBrand { display: none; }
+.topBrand { align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; margin-right: 2px; }
+.topBrand img { border-radius: 8px; }
 #nbApp.sideHidden { grid-template-columns: 1fr; }
 #nbApp.sideHidden #nbSide { display: none; }
-#nbApp.sideHidden #sideShow { display: inline-flex; }
+#nbApp.sideHidden .topBrand { display: inline-flex; }
+#nbApp.sideHidden #sideShow { display: inline-flex; margin-right: 10px; }
 @media (max-width: 820px) {
   #nbApp { grid-template-columns: 1fr; }
   #nbSide { display: none; }
