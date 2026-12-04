@@ -33,6 +33,7 @@ import humanizer
 import mcp_chat
 import mcp_client
 import memory
+import planner
 import research
 import screen
 import slides
@@ -439,6 +440,44 @@ def slides_pptx():
                      mimetype="application/vnd.openxmlformats-officedocument.presentationml.presentation")
 
 
+# ---- 📅 Planner -----------------------------------------------------------------
+@app.get("/api/planner")
+def planner_list():
+    return jsonify({"items": planner.items(g.uid, class_store.load(g.uid)), "classes": list(class_store.load(g.uid))})
+
+
+@app.post("/api/planner")
+def planner_add():
+    data = request.get_json(silent=True) or {}
+    if not str(data.get("title", "")).strip() or not data.get("date"):
+        return jsonify({"error": "Give it a name and a date."}), 400
+    try:
+        item = planner.add(g.uid, str(data["title"]), str(data["date"]), str(data.get("class", "")))
+    except ValueError:
+        return jsonify({"error": "That date doesn't look right."}), 400
+    return jsonify({"ok": True, "item": item})
+
+
+@app.post("/api/planner/done")
+def planner_done():
+    data = request.get_json(silent=True) or {}
+    planner.set_done(g.uid, str(data.get("key", "")), bool(data.get("done", True)))
+    return jsonify({"ok": True})
+
+
+@app.post("/api/planner/delete")
+def planner_delete():
+    planner.delete(g.uid, str((request.get_json(silent=True) or {}).get("key", "")))
+    return jsonify({"ok": True})
+
+
+@app.get("/api/planner.ics")
+def planner_ics():
+    ics = planner.to_ics(planner.items(g.uid, class_store.load(g.uid), past_days=0))
+    return Response(ics, mimetype="text/calendar",
+                    headers={"Content-Disposition": "attachment; filename=neural-planner.ics"})
+
+
 # ---- 🏠 Home screen: what's coming up, and ideas made for you ---------------
 @app.get("/api/home")
 def home_screen():
@@ -449,10 +488,10 @@ def home_screen():
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
     if aboutme.name(g.uid):
         hello += f", {aboutme.name(g.uid)}"
-    due = study.due_dates(data)[:4]
+    due = [d for d in planner.items(g.uid, data, past_days=0) if not d["done"]][:4]
     for d in due:
         d["label"] = classes.dt_label(d["date"])
-        d["when"] = study.when_text(d["days"])
+        d.setdefault("task", d["title"].replace(d.get("class", ""), "", 1).strip() or d["title"])
     ideas = []
     if due:
         ideas.append({"emoji": "🎯", "icon": "quiz", "title": f"Study for {due[0]['class']}",

@@ -682,3 +682,30 @@ button.ask-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(13
 
 .chat-item.nb-item { display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; }
 .chat-item.nb-item .ico { color: #a78bfa; flex: none; }
+
+/* 📅 planner */
+.ctabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.ctab { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ctab.on { background: rgba(139, 92, 246, .16); border-color: rgba(139, 92, 246, .5); font-weight: 600; }
+.plan-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.plan-top .grow { flex: 1; }
+.plan-remind { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.plan-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: auto; align-content: start; gap: 4px; }
+.pg-head { align-self: end; text-align: center; font-size: 11px; font-weight: 700; opacity: .5; padding: 2px 0; }
+.pg-day { min-height: 62px; max-height: 92px; border-radius: 10px; background: var(--panel-2); padding: 4px; display: flex; flex-direction: column; gap: 2px;
+  cursor: pointer; overflow: hidden; }
+.pg-day:hover { outline: 1px solid rgba(139, 92, 246, .5); }
+.pg-day.empty { background: transparent; cursor: default; outline: none; }
+.pg-day.today { outline: 2px solid #8b5cf6; }
+.pg-num { font-size: 11px; opacity: .6; }
+.pg-item { font-size: 10.5px; line-height: 1.25; padding: 2px 5px; border-radius: 5px; background: rgba(139, 92, 246, .25);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-item.done { opacity: .4; text-decoration: line-through; }
+.plan-form { grid-template-columns: 2fr 1.2fr 1fr auto; display: grid; margin-top: 12px; }
+.plan-list { display: grid; gap: 4px; margin: 10px 0; }
+.plan-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--panel-2); cursor: pointer; }
+.plan-row.done .plan-txt b { text-decoration: line-through; opacity: .5; }
+.plan-row input { accent-color: #8b5cf6; width: 16px; height: 16px; }
+.plan-txt { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.plan-txt .soon { color: #f59e0b; font-weight: 600; }
+@media (max-width: 640px) { .plan-form { grid-template-columns: 1fr 1fr; } .pg-day { min-height: 44px; } .pg-item { display: none; } }

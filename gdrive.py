@@ -19,7 +19,7 @@ import requests
 UA = {"User-Agent": "Mozilla/5.0 (Neural Notebooks)"}
 LINK_RE = re.compile(r"https?://(?:docs|drive|drive\.usercontent)\.google\.com/\S+", re.I)
 TEXT_LIKE = (".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".html", ".htm", ".rtf", ".tex", ".xml", ".yml",
-             ".yaml", ".log", ".pdf", ".docx", ".epub")
+             ".yaml", ".log", ".pdf", ".docx", ".epub", ".png", ".jpg", ".jpeg", ".heic", ".webp")
 SHORTCUTS = {".gdoc": "document", ".gsheet": "spreadsheets", ".gslides": "presentation"}
 NOT_SHARED = ("That Google file isn't shared publicly, so Neural can't open it from the link. In Google Drive, click "
               "Share → General access → \"Anyone with the link\", then try again. Or use \"Browse my Google Drive "

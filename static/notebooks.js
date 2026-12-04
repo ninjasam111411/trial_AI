@@ -460,13 +460,13 @@ async function addSourceDialog() {
   const fileIn = el("input");
   fileIn.type = "file";
   fileIn.multiple = true;
-  fileIn.accept = ".pdf,.docx,.epub,.txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.rtf,.tex,.xml,.yml,.yaml,.log";
+  fileIn.accept = ".pdf,.docx,.epub,.txt,.md,.markdown,.csv,.tsv,.json,.html,.htm,.rtf,.tex,.xml,.yml,.yaml,.log,.png,.jpg,.jpeg,.heic,.webp,.gif";
   const r = await dialog({
     title: "Add sources", wide: true, noButtons: true,
     html: `<p class="muted" style="margin:0">Sources let Neural base its answers on what matters to you: course notes, research, reports, manuals, articles and more.</p>
       <div class="drop" id="dropZone"><div class="upIco">${ic("upload")}</div><b>Upload sources</b>
         <span>Drag and drop or <button type="button" class="textBtn" id="chooseFile" style="padding:2px 6px">choose files</button> to upload</span>
-        <small>Supported: PDF, Word (.docx), EPUB, text, Markdown, CSV, HTML and more. No limit on how many.</small></div>
+        <small>Supported: PDF, Word (.docx), EPUB, text, Markdown, CSV, HTML, and photos of notes or worksheets. No limit on how many.</small></div>
       <div class="addRow">
         <button type="button" class="addCard" data-a="drive">${ic("drive")}<b>Google Drive</b><span class="muted">Docs, Sheets, Slides, PDFs</span></button>
         <button type="button" class="addCard" data-a="web">${ic("link")}<b>Website</b><span class="muted">Paste a link</span></button>
