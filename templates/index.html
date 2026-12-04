@@ -380,6 +380,8 @@
         <div class="np">
           <aside class="np-side">
             <button id="np-new" class="primary" type="button">+ New page</button>
+            <label class="np-scan" title="Take a photo of your notebook page">📷 Scan notebook page
+              <input id="np-scan" type="file" accept="image/*" capture="environment" multiple hidden></label>
             <div id="np-pages" class="np-pages"></div>
           </aside>
           <section class="np-main">
@@ -411,7 +413,11 @@
         </div>
       </div>
       <div id="class-notes-pane">
-      <button type="button" class="np-cta" id="np-cta">✏️ <b>Write notes on a page</b> <span class="muted small">type or write by hand, and Neural reads it</span></button>
+      <div class="np-ctas">
+        <button type="button" class="np-cta" id="np-cta">✏️ <b>Write notes on a page</b> <span class="muted small">type or write by hand</span></button>
+        <label class="np-cta" title="Take a photo of your notebook page">📷 <b>Scan my notebook</b> <span class="muted small">snap a page, and it's in your notes</span>
+          <input id="np-scan2" type="file" accept="image/*" capture="environment" multiple hidden></label>
+      </div>
       <p class="muted small">Tell Neural what's happening in class and give it your notes, and it knows what you're doing.
         In chat you can say <i>"in history we're learning about the civil war"</i>, <i>"math notes: test friday on fractions"</i>,
         or attach a file and say <i>"these are my science notes"</i>. Then ask <i>"what are we doing in history?"</i>

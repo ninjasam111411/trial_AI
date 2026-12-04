@@ -994,7 +994,7 @@ def pages_save():
         page = notepages.save(g.uid, class_store, data)
     except ValueError:
         return jsonify({"error": "Bad page."}), 400
-    return jsonify({"ok": True, "id": page["id"], "updated": page["updated"],
+    return jsonify({"ok": True, "id": page["id"], "updated": page["updated"], "title": page["title"],
                     "read": {d["id"]: d["text"] for d in page["drawings"]}})
 
 

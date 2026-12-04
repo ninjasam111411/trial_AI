@@ -7,6 +7,7 @@ The needed package installs itself the first time (no admin).
 
 import io
 import platform
+import re
 import subprocess
 import sys
 
@@ -76,8 +77,23 @@ def _rapid(img):
         from rapidocr_onnxruntime import RapidOCR
     import numpy as np
     result, _ = RapidOCR()(np.array(img.convert("RGB")))
-    items = [(text, box[0][0], box[0][1]) for box, text, score in (result or []) if text.strip() and float(score) > 0.5]
+    items = [(_spaces(text), box[0][0], box[0][1]) for box, text, score in (result or []) if text.strip() and float(score) > 0.5]
     return _lines_from_boxes(items)
+
+
+def _spaces(text):
+    """RapidOCR sometimes drops the spaces in handwriting ("quiznexttuesday"): put them back."""
+    if not re.search(r"[A-Za-z]{8,}", text):
+        return text
+    try:
+        import wordninja
+    except ImportError:
+        try:
+            _pip("wordninja")
+            import wordninja
+        except Exception:  # noqa: BLE001
+            return text
+    return re.sub(r"[A-Za-z]{8,}", lambda m: " ".join(wordninja.split(m.group(0))), text)
 
 
 def read_image(name, data):

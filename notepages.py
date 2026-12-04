@@ -115,14 +115,14 @@ def pages(owner):
 
 def read_drawing(png_data_url):
     """Handwriting in a drawing -> text ('' if there's nothing readable)."""
-    m = re.match(r"data:image/png;base64,(.+)$", png_data_url or "", re.S)
+    m = re.match(r"data:image/(png|jpeg);base64,(.+)$", png_data_url or "", re.S)
     if not m:
         return ""
-    data = base64.b64decode(m.group(1))
+    data = base64.b64decode(m.group(2))
     if len(data) > MAX_PNG:
         return ""
     try:
-        return ocr.read_image("drawing.png", data).strip()
+        return ocr.read_image("drawing." + ("jpg" if m.group(1) == "jpeg" else "png"), data).strip()
     except ocr.OCRError:
         return ""
 
@@ -151,14 +151,20 @@ def save(owner, class_store, data):
     drawings = []
     for d in (data.get("drawings") or [])[:MAX_DRAWINGS]:
         did, png = str(d.get("id", ""))[:24], str(d.get("png", ""))
-        if not re.fullmatch(r"[a-z0-9]{1,24}", did) or not png.startswith("data:image/png;base64,"):
+        if not re.fullmatch(r"[a-z0-9]{1,24}", did) or not re.match(r"data:image/(png|jpeg);base64,", png):
             continue
         h = hashlib.sha1(png.encode()).hexdigest()
         prev = old_draw.get(did)
         if prev and prev.get("hash") == h:
             drawings.append(prev)  # unchanged: don't read it again
             continue
-        drawings.append({"id": did, "png": png, "hash": h, "text": read_drawing(png)})
+        drawings.append({"id": did, "png": png, "hash": h, "text": read_drawing(png), "photo": bool(d.get("photo"))})
+    if not title:  # a scanned page with no title: use its first line
+        for d in drawings:
+            first = next((ln.strip() for ln in (d.get("text") or "").splitlines() if len(ln.strip()) > 2), "")
+            if first:
+                title = first[:60]
+                break
     page = {"id": page_id, "title": title, "class": cls, "html": html, "text": text,
             "drawings": drawings, "created": old.get("created", int(time.time())), "updated": int(time.time())}
     with _lock:

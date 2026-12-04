@@ -403,3 +403,7 @@ Open **Classes → ✏️ Write**. Each page belongs to a class and saves as you
 - **Type**: use headings, bullets, highlights and to-do checkboxes. Shortcuts: `# ` for a heading, `- ` for bullets, `[] ` for a to-do.
 - **Write by hand**: click ✏️ to add a lined box, then write with your finger, a stylus or the trackpad. Pick a pen color or size, or use the eraser, undo or "more room". When you pause, Neural reads your handwriting and shows what it read underneath.
 Everything on a page becomes a class note. Ask *"what did I write in science?"*, and dates like *"test friday"* show up in your Planner.
+
+### 📷 Scan your paper notebook
+Write in any notebook. Then, on your phone (paired with Neural), open **Classes → 📷 Scan my notebook** and take a photo of the page.
+Neural reads the page, names it after the first line, files it under your class, and puts any dates ("quiz next tuesday") in your Planner. You can snap several pages at once, and you can write on top of a scanned page.
