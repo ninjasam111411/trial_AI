@@ -59,6 +59,8 @@ AGENTS = [
      "about": "When no one knows, looks it up online, gets back to you in the chat, and remembers it."},
     {"id": "classes", "name": "Classes", "emoji": "📓", "color": "#4ade80",
      "about": "Knows what you're doing in each class, from what you tell it and the notes you give it."},
+    {"id": "humanizer", "name": "Humanizer", "emoji": "✍️", "color": "#fb7185",
+     "about": "Rewrites any text so it sounds like you, round after round, until it does. Learns your style from your chats."},
     {"id": "slides", "name": "Slides", "emoji": "🎞️", "color": "#f472b6",
      "about": "Makes slide decks about any topic or your class notes. Present them or download for PowerPoint."},
     {"id": "screen", "name": "Screen", "emoji": "🖥️", "color": "#22d3ee",

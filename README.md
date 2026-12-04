@@ -135,6 +135,15 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## ✍️ Humanizer
+
+"humanize this: <text>" (or pick the **Humanizer** agent and paste text) rewrites it so it sounds like you.
+It learns your style from the messages you send Neural: sentence length, lowercase, periods, apostrophes,
+slang like "idk" and "gonna". It strips AI-sounding phrases ("it's important to note", "furthermore", em dashes),
+then rewrites round after round, scoring each version (0-100% "sounds like you") until it reaches 90% or can't
+get closer. With the Smart model on, it also tries its own rewrites using your messages as examples. It never
+adds typos. Say "here's how i write: <something you wrote>" to give it more examples.
+
 ## ⚡ Focus mode (ADHD-friendly)
 
 Settings (or ＋ → style) → **⚡ Focus mode**. Answers lead with the answer, "first/then/finally" becomes

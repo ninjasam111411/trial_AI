@@ -28,6 +28,7 @@ import classes
 import cloud
 import files
 import focus
+import humanizer
 import mcp_chat
 import mcp_client
 import memory
@@ -191,6 +192,9 @@ def chat():
         class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
     if not class_hit and app_pick and not (MCP_ON and local):
         class_hit = ("🔌 Apps can only be used from this computer.", {"agent": "tools", "source": "tool"})
+    # ✍️ Humanizer: "humanize this: ..." or the Humanizer agent picked
+    if not class_hit and not app_pick:
+        class_hit = humanize_reply(message, agent)
     # 🎞️ "make slides about ..."
     if not class_hit and not app_pick:
         topic = slides.topic_of(message)
@@ -250,7 +254,7 @@ def chat():
                                   result["source"], result["corrected"])
 
     memory.add_message(cid, "User", message, corrected=result["corrected"])
-    if style == "focus" and result.get("source") not in ("code", "file"):
+    if style == "focus" and result.get("source") not in ("code", "file", "humanizer"):
         result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
@@ -259,6 +263,56 @@ def chat():
                        slides=result.get("slides"), action=result.get("action"), image=result.get("image"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+HUMANIZER_DIR = SAVE_DIR / "humanizer"
+
+
+def _my_writing(uid):
+    """Your own messages (and samples you gave) - what "sounds like you" is learned from."""
+    out = []
+    for c in memory.all_conversations(uid):
+        for m in c.get("messages", []):
+            t = m.get("message", "")
+            if m.get("role") == "User" and not humanizer.TRIGGER_RE.match(t) and not t.startswith("🔌"):
+                out.append(t)
+    try:
+        out += json.loads((HUMANIZER_DIR / f"{uid}.json").read_text()).get("samples", [])
+    except Exception:  # noqa: BLE001
+        pass
+    return out[-400:]
+
+
+def humanize_reply(message, agent):
+    m = humanizer.SAMPLE_RE.match(message.strip())
+    if m:  # "here's how i write: ..." -> keep it as a writing sample
+        HUMANIZER_DIR.mkdir(parents=True, exist_ok=True)
+        path = HUMANIZER_DIR / f"{g.uid}.json"
+        try:
+            data = json.loads(path.read_text())
+        except Exception:  # noqa: BLE001
+            data = {"samples": []}
+        data["samples"] = (data["samples"] + [m.group("text").strip()[:4000]])[-50:]
+        path.write_text(json.dumps(data, indent=1))
+        return ("✍️ Got it, I'll use that to learn how you write. The more you give me (or just chat), the more "
+                "it'll sound like you."), {"agent": "humanizer", "source": "humanizer"}
+    m = humanizer.TRIGGER_RE.match(message.strip())
+    text = m.group("text").strip() if m else (message.strip() if agent == "humanizer" else None)
+    if not text:
+        return None
+    if len(text) < 15:
+        return ("✍️ Paste the text you want to sound like you, like: humanize this: <your text>"), \
+            {"agent": "humanizer", "source": "humanizer"}
+    samples = _my_writing(g.uid)
+    prof = humanizer.profile(samples) if len(samples) >= 5 else humanizer.DEFAULT
+    gen = getattr(brain.neural, "chat", None)
+    out, steps = humanizer.humanize(text[:6000], prof, gen=gen)
+    trail = " → ".join(f"{s}%" for _, s in steps)
+    note = "" if len(samples) >= 25 else (f"\n\n_I've only seen {len(samples)} of your messages so far. Chat more, or "
+                                          "say \"here's how i write: ...\" and paste something you wrote, and it'll get closer._")
+    rounds = len(steps) - 1
+    return (f"✍️ **Sounds {steps[-1][1]}% like you** ({trail}{f', {rounds} round' + ('s' if rounds != 1 else '') if rounds else ''})\n\n"
+            f"{out}{note}"), {"agent": "humanizer", "source": "humanizer"}
 
 
 def slides_reply(topic, message):
