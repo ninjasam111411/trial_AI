@@ -88,3 +88,16 @@ h1, h2, h3, .welcome, .nbTitle { font-family: inherit; }
   #nbApp { grid-template-columns: 1fr; }
   #nbSide { display: none; }
 }
+
+/* Google Drive picker */
+.driveOr { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; color: var(--faint); font-size: 13px; }
+.driveOr::before, .driveOr::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.driveBox { max-height: 300px; overflow-y: auto; border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: grid; gap: 2px; }
+.driveRow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; cursor: pointer; text-align: left; width: 100%; }
+.driveRow:hover { background: var(--soft); }
+.driveRow i { width: 18px; height: 18px; color: var(--accent); }
+.driveRow.up { color: var(--muted); font-weight: 600; }
+.driveRow input { margin: 0; accent-color: var(--accent); }
+.driveRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.addRow { grid-template-columns: repeat(4, 1fr) !important; }
+@media (max-width: 760px) { .addRow { grid-template-columns: repeat(2, 1fr) !important; } }
