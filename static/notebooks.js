@@ -13,6 +13,7 @@ const CARD_COLORS_DARK = ["#1f2a3f", "#3a2321", "#1d2f25", "#352e1b", "#2c2236",
 
 // ---------------------------------------------------------------- icons (simple line icons drawn for Neural)
 const P = {
+  drive: '<path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5l6 10.5h7M2.5 14h12l-3.5 6"/>', folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2.5h7.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', close: '<path d="M6 6l12 12M18 6L6 18"/>', back: '<path d="M19 12H5M11 18l-6-6 6-6"/>',
   more: '<circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
@@ -389,6 +390,7 @@ function maybePoll() {
 function srcKind(s) {
   const o = (s.origin || "").toLowerCase();
   if (s.kind === "web") return ["web", "web"];
+  if (s.kind === "gdrive") return ["web", "drive"];
   if (s.kind === "note") return ["note", "note"];
   if (s.kind === "text") return ["text", "text"];
   if (o.endsWith(".pdf")) return ["pdf", "file"];
@@ -466,6 +468,7 @@ async function addSourceDialog() {
         <span>Drag and drop or <button type="button" class="textBtn" id="chooseFile" style="padding:2px 6px">choose files</button> to upload</span>
         <small>Supported: PDF, Word (.docx), EPUB, text, Markdown, CSV, HTML and more. No limit on how many.</small></div>
       <div class="addRow">
+        <button type="button" class="addCard" data-a="drive">${ic("drive")}<b>Google Drive</b><span class="muted">Docs, Sheets, Slides, PDFs</span></button>
         <button type="button" class="addCard" data-a="web">${ic("link")}<b>Website</b><span class="muted">Paste a link</span></button>
         <button type="button" class="addCard" data-a="text">${ic("text")}<b>Copied text</b><span class="muted">Paste notes or an article</span></button>
         <button type="button" class="addCard" data-a="discover">${ic("spark")}<b>Discover</b><span class="muted">Search the web for sources</span></button>
@@ -480,7 +483,8 @@ async function addSourceDialog() {
       body.querySelectorAll(".addCard").forEach((b) => (b.onclick = () => done(b.dataset.a)));
     },
   });
-  if (r === "web") addLink();
+  if (r === "drive") driveDialog();
+  else if (r === "web") addLink();
   else if (r === "text") addText();
   else if (r === "discover") discoverDialog();
 }
@@ -497,6 +501,82 @@ async function addLink() {
     if (!S.messages.length) renderMessages();
     toast("Added.");
   } catch (e) { toast(e.message, true); }
+}
+// ---- Google Drive: a share link, or files from the Google Drive folder on this computer
+async function addDriveLink(url) {
+  toast("Getting it from Google Drive...");
+  try {
+    S.sources = (await api(`/api/nb/${S.nb.id}/sources`, { json: { kind: "gdrive", url } })).sources;
+    renderSources();
+    if (!S.messages.length) renderMessages();
+    toast("Added from Google Drive.");
+  } catch (e) { toast(e.message, true); }
+}
+async function driveDialog() {
+  let folder = { roots: [] };
+  try { folder = await api("/api/nb-drive"); } catch (_) {}
+  const picked = new Set();
+  const body = await dialog({
+    title: "Google Drive", wide: true, ok: "Add",
+    html: `<label class="f">Paste a Google Docs, Sheets, Slides or Drive file link</label>
+      <input id="gurl" placeholder="https://docs.google.com/document/d/...">
+      <span class="muted" style="font-size:13px">The file needs to be shared as <b>Anyone with the link</b> (Share → General access).</span>
+      <div class="driveOr"><span>or pick from your Google Drive folder</span></div>
+      <div id="driveBox" class="driveBox"></div>`,
+    onOpen: (b) => {
+      const box = b.querySelector("#driveBox");
+      const draw = async (path) => {
+        let data = folder;
+        if (path) { try { data = await api(`/api/nb-drive?path=${encodeURIComponent(path)}`); } catch (e) { toast(e.message, true); return; } }
+        box.innerHTML = "";
+        if (!data.roots.length) {
+          box.innerHTML = `<div class="muted" style="padding:10px">Install <b>Google Drive for desktop</b> (free, from Google) to pick private files here without making them public. Then reopen this window.</div>`;
+          return;
+        }
+        if (!data.path) {
+          data.roots.forEach((r) => {
+            const row = el("button", "driveRow", `${ic("drive")}<span>${esc(r.label)}</span>`);
+            row.type = "button";
+            row.onclick = () => draw(r.path);
+            box.appendChild(row);
+          });
+          return;
+        }
+        const up = el("button", "driveRow up", `${ic("back")}<span>${esc(data.path.split(/[\\/]/).pop())}</span>`);
+        up.type = "button";
+        up.onclick = () => draw(data.parent || null);
+        box.appendChild(up);
+        if (!data.entries.length) box.appendChild(el("div", "muted", "Nothing Neural can read in this folder."));
+        data.entries.forEach((e) => {
+          if (e.type === "folder") {
+            const row = el("button", "driveRow", `${ic("folder")}<span>${esc(e.name)}</span>`);
+            row.type = "button";
+            row.onclick = () => draw(e.path);
+            box.appendChild(row);
+          } else {
+            const row = el("label", "driveRow file", `<input type="checkbox">${ic(e.type === "google" ? "drive" : "file")}<span>${esc(e.name)}</span>`);
+            const cb = row.querySelector("input");
+            cb.checked = picked.has(e.path);
+            cb.onchange = () => (cb.checked ? picked.add(e.path) : picked.delete(e.path));
+            box.appendChild(row);
+          }
+        });
+      };
+      draw(null);
+    },
+  });
+  if (!body) return;
+  const url = body.querySelector("#gurl").value.trim();
+  if (url) await addDriveLink(url);
+  if (picked.size) {
+    toast(`Reading ${picked.size} file${picked.size === 1 ? "" : "s"} from Google Drive...`);
+    try {
+      S.sources = (await api(`/api/nb/${S.nb.id}/sources`, { json: { kind: "drivefile", paths: [...picked] } })).sources;
+      renderSources();
+      if (!S.messages.length) renderMessages();
+      toast("Added from Google Drive.");
+    } catch (e) { toast(e.message, true); }
+  }
 }
 async function addText() {
   const body = await dialog({ title: "Paste copied text", html: `<input id="ttl" placeholder="Title (optional)"><textarea id="txt" style="min-height:240px" placeholder="Paste text here"></textarea>`, ok: "Insert" });

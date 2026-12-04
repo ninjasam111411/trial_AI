@@ -111,6 +111,18 @@ Settings (optional): `NEURAL_UPDATES=0` turns updates off,
 `NEURAL_UPDATE_REPO` / `NEURAL_UPDATE_BRANCH` point at a different repo or
 branch. Copies made with `git clone` skip this (use `git pull`).
 
+## 📒 Notebooks + Google Drive
+
+**New notebook** in the sidebar opens a NotebookLM-style notebook that works like a chat: sources on the left,
+chat with citations in the middle, Studio (audio, video, mind map, flashcards, quiz, slides...) on the right.
+It uses Ollama if it's installed, otherwise Neural's own Smart model (Settings → Smart model).
+
+**Add sources → Google Drive** works two ways, with no Google sign-in setup:
+- Paste a Google Docs, Sheets, Slides or Drive file link (the file must be shared as "Anyone with the link").
+- Pick files from your Google Drive folder if **Google Drive for desktop** is installed. PDFs, Word files and
+  text files work even when private. Google Docs/Sheets/Slides in the folder are read through their link, so
+  those still need link sharing (or download them as PDF first).
+
 ## 📓 Classes
 
 Tell Neural what's happening in class and give it your notes (📓 **Classes** in the sidebar, or just chat):

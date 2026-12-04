@@ -22,6 +22,8 @@ import uuid
 from contextlib import contextmanager
 
 import requests
+
+import gdrive
 from flask import Blueprint, Response, jsonify, request, send_from_directory, stream_with_context
 
 import nb_untrusted as untrusted
@@ -1308,6 +1310,26 @@ def api_add_source(nid):
             if not text:
                 return jsonify(error="Paste some text first."), 400
             sid = STORE.add_source(nid, str(d.get("title") or text[:60]), "text", "", text)
+        elif kind == "gdrive" or (kind == "url" and gdrive.is_drive_link(str(d.get("url") or ""))):
+            # Google Drive / Docs / Sheets / Slides link
+            title, text = gdrive.fetch_link(str(d.get("url") or ""), text_from_upload)
+            if not text.strip():
+                return jsonify(error="That Google file has no readable text."), 400
+            sid = STORE.add_source(nid, title, "gdrive", str(d.get("url"))[:500], text)
+        elif kind == "drivefile":
+            # Files from the Google Drive folder on this computer (only for someone at this computer)
+            if request.remote_addr not in ("127.0.0.1", "::1"):
+                return jsonify(error="Your Google Drive folder can only be used on this computer."), 403
+            added = []
+            for path in (d.get("paths") or [])[:50]:
+                title, text = gdrive.read_folder_file(str(path), text_from_upload)
+                if text.strip():
+                    sid = STORE.add_source(nid, title, "gdrive", os.path.basename(str(path)), text)
+                    start_processing(sid)
+                    added.append(sid)
+            if not added:
+                return jsonify(error="Those files had no readable text."), 400
+            return jsonify(added=added, sources=STORE.sources(nid))
         elif kind == "url":
             url = str(d.get("url") or "").strip()
             if not re.match(r"https?://", url):
@@ -1330,7 +1352,18 @@ def api_add_source(nid):
             return jsonify(error="Unknown source type."), 400
         start_processing(sid)
         return jsonify(added=[sid], sources=STORE.sources(nid))
-    except (ValueError, web.WebError) as e:
+    except (ValueError, web.WebError, gdrive.DriveError) as e:
+        return jsonify(error=str(e)), 400
+
+
+@bp.get("/api/nb-drive")
+def api_drive_folder():
+    """Browse the Google Drive folder on this computer (Google Drive for desktop)."""
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        return jsonify(error="Your Google Drive folder can only be used on this computer.", roots=[]), 403
+    try:
+        return jsonify(gdrive.list_folder(request.args.get("path") or None))
+    except gdrive.DriveError as e:
         return jsonify(error=str(e)), 400
 
 
