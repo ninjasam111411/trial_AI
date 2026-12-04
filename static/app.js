@@ -960,6 +960,10 @@ async function refreshUpdate() {
       updateBar.hidden = false;
       followUpdate();
     }
+    if (u.rolled_back && store.get("neural-rollback-toast") !== u.rolled_back.commit) {
+      store.set("neural-rollback-toast", u.rolled_back.commit);
+      toast("🩺 An update broke something, so I put the previous version back. I'll wait for a fixed one.", "bad");
+    }
     if (u.just_updated && store.get("neural-updated-toast") !== u.just_updated.commit) {
       store.set("neural-updated-toast", u.just_updated.commit);
       toast(`✨ Neural updated: ${u.just_updated.message}`, "good");

@@ -1418,6 +1418,18 @@ def autotrain_if_needed():
 
 if __name__ == "__main__":
     updater.start_background_checks(restart, busy_fn=lambda: training["running"] or time.time() - last_chat[0] < 90)
+    # 🩺 Just updated? Test it first; if it's broken, put the old version back and restart.
+    if updater.CHECK_PENDING_FILE.exists():
+        import selftest
+        problems = selftest.run(app)
+        if problems:
+            print("  ⚠ The update broke something:", "; ".join(problems))
+            if updater.rollback_broken(problems):
+                print("  Put the previous version back. Restarting...")
+                sys.exit(3)
+        else:
+            updater.check_passed()
+            print("  🩺 Self-check passed.")
     autotrain_if_needed()
     cloud.start_auto_backup(is_busy=lambda: training["running"])
     host = os.environ.get("HOST", "127.0.0.1")

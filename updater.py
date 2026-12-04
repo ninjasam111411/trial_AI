@@ -47,6 +47,9 @@ FULL_CHECK_EVERY = 6 * 3600
 RAW = os.environ.get("NEURAL_UPDATE_RAW", "https://raw.githubusercontent.com")
 SETTINGS_FILE = SAVE_DIR / "update_settings.json"
 JUST_UPDATED_FILE = SAVE_DIR / "just_updated.json"
+CHECK_PENDING_FILE = SAVE_DIR / "update_check_pending.json"   # until the self-check passes
+SKIP_FILE = SAVE_DIR / "update_skip.json"                      # a broken update we rolled back
+ROLLED_BACK_FILE = SAVE_DIR / "rolled_back.json"
 
 MANIFEST_FILE = SAVE_DIR / "update_manifest.json"
 BACKUP_DIR = SAVE_DIR / "backups"
@@ -79,6 +82,11 @@ def set_auto(on):
 
 
 state["auto"] = bool(_load_settings().get("auto", False))
+try:  # "an update broke something, so it was undone" message, shown once
+    state["rolled_back"] = json.loads(ROLLED_BACK_FILE.read_text())
+    ROLLED_BACK_FILE.unlink()
+except Exception:  # noqa: BLE001
+    state["rolled_back"] = None
 try:  # "Neural just updated itself" message for the page, shown once
     state["just_updated"] = json.loads(JUST_UPDATED_FILE.read_text())
     JUST_UPDATED_FILE.unlink()
@@ -160,6 +168,13 @@ def check():
             api = f"{API}/repos/{REPO}"
             commit = _get(f"{api}/commits/{BRANCH}")
             sha = commit["sha"]
+            try:  # an update that broke Neural before: don't offer it again
+                if json.loads(SKIP_FILE.read_text()).get("commit") == sha:
+                    state.update(available=False, changed=[], deleted=[], last_check=int(time.time()), online=True,
+                                 checking=False, skipped=sha[:7])
+                    return state
+            except (OSError, ValueError):
+                pass
             tree = _get(f"{api}/git/trees/{sha}?recursive=1")
             remote = {e["path"]: e["sha"] for e in tree["tree"]
                       if e["type"] == "blob" and tracked(e["path"])}
@@ -296,6 +311,7 @@ def _apply(restart_fn):
             files_now.pop(path, None)
         save_manifest({"commit": sha, "time": int(time.time()), "files": files_now})
         JUST_UPDATED_FILE.write_text(json.dumps({"commit": sha[:7], "message": state.get("message", "")}))
+        CHECK_PENDING_FILE.write_text(json.dumps({"commit": sha, "backup": backup.name}))
         state.update(stage="Restarting", available=False)
         threading.Timer(1.0, restart_fn).start()
     except Exception as e:  # noqa: BLE001
@@ -324,6 +340,29 @@ def _backups():
         return []
     return sorted(b for b in BACKUP_DIR.iterdir()
                   if (b / "info.json").exists() and not b.name.endswith("-undone"))
+
+
+def rollback_broken(problems):
+    """The self-check failed: put the old files back and skip this update until a newer one."""
+    try:
+        pending = json.loads(CHECK_PENDING_FILE.read_text())
+    except Exception:  # noqa: BLE001
+        pending = {}
+    backups = _backups()
+    if not backups:
+        return False
+    _restore(backups[-1])
+    shutil.move(str(backups[-1]), str(backups[-1]) + "-undone")
+    if pending.get("commit"):
+        SKIP_FILE.write_text(json.dumps({"commit": pending["commit"]}))
+    ROLLED_BACK_FILE.write_text(json.dumps({"commit": pending.get("commit", "")[:7], "problems": problems[:5],
+                                            "time": int(time.time())}))
+    CHECK_PENDING_FILE.unlink(missing_ok=True)
+    return True
+
+
+def check_passed():
+    CHECK_PENDING_FILE.unlink(missing_ok=True)
 
 
 def undo_last(restart_fn):

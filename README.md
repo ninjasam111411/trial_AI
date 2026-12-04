@@ -386,3 +386,14 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `data/intents.json` | Built-in knowledge |
 | `updater.py`, `launcher.py` | Update checks from GitHub, restarting after an update |
 | `Dockerfile` | Runs it as a website |
+
+## 🎮 Study games
+In Notebooks, open **Studio → Games**. Neural builds term/answer pairs from your sources. Then pick a game:
+- **🧩 Match-up**: pair each term with its answer as fast as you can. Each miss adds 2 seconds.
+- **⚡ Speed round**: 60 seconds of quick multiple choice. Every 3 in a row earns bonus points.
+Your best scores are saved for each notebook.
+
+## 🩺 Self-check after updates
+After Neural installs an update, it tests itself (pages, Notebooks, a few chat questions) before you use it.
+If something broke, it puts the previous version back on its own, tells you, and skips that update until a fixed one comes out.
+If an update stops Neural from starting at all, the launcher undoes it instead.
