@@ -4,9 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Notebooks - Neural</title>
+<script>document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("neural-theme") || "dark"; } catch (e) { return "dark"; } })();</script>
 <link rel="stylesheet" href="/static/notebooks.css">
+<link rel="stylesheet" href="/static/notebooks-neural.css">
 </head>
 <body>
+<div id="nbApp">
+<!-- Same sidebar as Neural's chat: your notebooks are listed like chats -->
+<aside id="nbSide">
+  <a class="sideBrand" href="/" title="Back to Neural chat"><img src="/static/icons/icon.svg" alt="" width="28" height="28">Neural</a>
+  <button id="sideNew" class="sideNew" type="button"><i data-i="plus"></i>New notebook</button>
+  <input id="sideSearch" class="sideSearch" placeholder="Search notebooks">
+  <div class="sideLabel">Notebooks</div>
+  <nav id="sideList"></nav>
+  <div class="sideBottom">
+    <a href="/" class="sideLink"><i data-i="back"></i>Back to chats</a>
+  </div>
+</aside>
+<main id="nbMain">
 <header id="top">
   <button id="homeBtn" class="logo" type="button" title="All notebooks"><span class="logoMark"></span></button>
   <a href="/" class="backChat" title="Back to Neural chat">Neural</a>
@@ -111,6 +126,8 @@
 <div id="menu" hidden></div>
 <div id="toast" hidden></div>
 <div id="dropHint">Drop files to add them as sources</div>
+</main>
+</div>
 
 <script src="/static/notebooks.js"></script>
 </body>

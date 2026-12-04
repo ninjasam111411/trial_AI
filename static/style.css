@@ -679,3 +679,6 @@ button.ask-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(13
   border-radius: 12px; background: var(--panel-2); margin: 0 0 12px; }
 .settings-row .ghost, .btn-link { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; color: inherit;
   padding: 8px 14px; border-radius: 10px; border: 1px solid var(--border, #2a2a33); }
+
+.chat-item.nb-item { display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; }
+.chat-item.nb-item .ico { color: #a78bfa; flex: none; }

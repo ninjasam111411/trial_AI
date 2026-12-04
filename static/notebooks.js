@@ -105,7 +105,7 @@ function ago(ts) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return new Date(ts * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
-const dark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+const dark = () => document.documentElement.dataset.theme !== "light";  // follows Neural's theme
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (_) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* storage off */ } };
 
@@ -259,6 +259,12 @@ async function loadStatus() {
 let allNotebooks = [];
 const emojiGrid = (cur) => choices("emoji", EMOJIS.map((e) => [e, e]), cur, "grid-template-columns:repeat(10,1fr)");
 async function showHome() {
+  // No home page any more: open your newest notebook (or start one), like the chat app.
+  const list = (await api("/api/nb")).notebooks;
+  if (list.length) return openNotebook(list[0].id);
+  return newNotebook();
+}
+async function showHomeGrid() {
   stopPoll();
   stopAllSpeech();
   S.nb = null;
@@ -297,11 +303,12 @@ function renderHome() {
   if (!allNotebooks.length) grid.insertAdjacentHTML("beforeend", '<div class="emptyHome">No notebooks yet. Create one to get started.</div>');
 }
 async function newNotebook() {
-  const body = await dialog({ title: "New notebook", html: `<input id="nbName" placeholder="Name it (you can change it later)"><label class="f">Icon</label>${emojiGrid("📓")}`,
-    ok: "Create", onOpen: wireChoices });
-  if (!body) return;
-  const nb = await api("/api/nb", { json: { name: body.querySelector("#nbName").value.trim() || "Untitled notebook", emoji: readChoices(body).emoji || "📓" } });
-  openNotebook(nb.id);
+  // Like a new chat: opens right away. Click the title at the top to rename it.
+  // (Reuses a blank "Untitled notebook" instead of making another empty one.)
+  const blank = (await api("/api/nb")).notebooks.find((n) => n.name === "Untitled notebook" && !n.sources);
+  if (blank) return openNotebook(blank.id);
+  const nb = await api("/api/nb", { json: { name: "Untitled notebook", emoji: "📓" } });
+  await openNotebook(nb.id);
 }
 async function renameNotebook(nb) {
   const body = await dialog({ title: "Edit title", html: `<input id="nn" value="${esc(nb.name)}"><label class="f">Icon</label>${emojiGrid(nb.emoji)}`, ok: "Save", onOpen: wireChoices });
@@ -1663,6 +1670,7 @@ $("nbMenuBtn").onclick = () => menu($("nbMenuBtn"), [
   ["trash", "Delete notebook", () => deleteNotebook(S.nb), "danger"],
 ]);
 $("nbTitle").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } };
+$("nbTitle").addEventListener("blur", () => setTimeout(renderSide, 400));
 $("nbTitle").onblur = async () => {
   if (!S.nb) return;
   let text = $("nbTitle").textContent.trim();
@@ -1691,4 +1699,37 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { 
 
 loadStatus();
 const startId = location.hash.slice(1);
-if (startId) openNotebook(startId); else showHome();
+if (startId === "new") newNotebook(); else if (startId) openNotebook(startId); else showHome();
+
+// ---------------------------------------------------------------- sidebar (notebooks listed like chats)
+async function renderSide() {
+  let list = [];
+  try { list = (await api("/api/nb")).notebooks; } catch (_) { return; }
+  const q = $("sideSearch").value.trim().toLowerCase();
+  const nav = $("sideList");
+  nav.innerHTML = "";
+  const shown = list.filter((n) => !q || n.name.toLowerCase().includes(q));
+  if (!shown.length) nav.appendChild(el("div", "sideEmpty", q ? "No matches." : "No notebooks yet."));
+  shown.forEach((nb) => {
+    const item = el("div", "sideItem" + (S.nb && S.nb.id === nb.id ? " on" : ""),
+      `<span class="em">${esc(nb.emoji)}</span><span class="nm">${esc(nb.name)}</span>`);
+    item.title = `${nb.name} · ${nb.sources} source${nb.sources === 1 ? "" : "s"}`;
+    item.onclick = () => openNotebook(nb.id);
+    const mb = btn("iconBtn", ic("more"), (e) => {
+      e.stopPropagation();
+      menu(mb, [["edit", "Rename", () => renameNotebook(nb)], ["trash", "Delete", () => deleteNotebook(nb), "danger"]]);
+    }, "More");
+    item.appendChild(mb);
+    nav.appendChild(item);
+  });
+}
+{
+  const _open = openNotebook;
+  openNotebook = async (id) => { await _open(id); renderSide(); };
+  const _rename = renameNotebook;
+  renameNotebook = async (nb) => { await _rename(nb); renderSide(); };
+}
+$("sideNew").onclick = () => newNotebook();
+$("sideSearch").oninput = () => renderSide();
+hydrate($("nbSide"));
+renderSide();
