@@ -101,3 +101,16 @@ h1, h2, h3, .welcome, .nbTitle { font-family: inherit; }
 .driveRow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .addRow { grid-template-columns: repeat(4, 1fr) !important; }
 @media (max-width: 760px) { .addRow { grid-template-columns: repeat(2, 1fr) !important; } }
+
+/* 📚 Facts / 💭 Opinion / 💬 Talk */
+.modeBar { display: flex; gap: 4px; justify-content: center; margin: 0 auto 8px; max-width: 760px; }
+.modeBar button { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); border: 1px solid transparent; }
+.modeBar button:hover { background: var(--soft); color: var(--text); }
+.modeBar button.on { background: var(--accentSoft); color: var(--text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); font-weight: 600; }
+.modeChip { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; margin-bottom: 6px; }
+.modeChip.facts { background: rgba(56, 189, 248, .14); color: #7dd3fc; }
+.modeChip.opinion { background: rgba(244, 114, 182, .14); color: #f9a8d4; }
+.modeChip.talk { background: rgba(74, 222, 128, .13); color: #86efac; }
+html[data-theme="light"] .modeChip.facts { color: #0369a1; }
+html[data-theme="light"] .modeChip.opinion { color: #be185d; }
+html[data-theme="light"] .modeChip.talk { color: #15803d; }

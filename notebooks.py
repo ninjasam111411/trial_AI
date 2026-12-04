@@ -390,10 +390,14 @@ class Store:
             out.append(d)
         return out
 
-    def add_message(self, nid, role, content, cites=None):
+    def add_message(self, nid, role, content, cites=None, mode=None):
         with self.db() as db:
-            cur = db.execute("INSERT INTO messages (nb, role, content, cites, created) VALUES (?,?,?,?,?)",
-                             (nid, role, content, json.dumps(cites or []), now()))
+            try:
+                db.execute("ALTER TABLE messages ADD COLUMN mode TEXT")  # (older notebooks didn't have it)
+            except sqlite3.OperationalError:
+                pass
+            cur = db.execute("INSERT INTO messages (nb, role, content, cites, created, mode) VALUES (?,?,?,?,?,?)",
+                             (nid, role, content, json.dumps(cites or []), now(), mode))
             return cur.lastrowid
 
     def clear_messages(self, nid):
@@ -759,9 +763,48 @@ def material(nid):
 SYSTEM_CHAT = """You are a research assistant inside the user's notebook "{name}". Answer the user's question using ONLY the numbered source passages below.
 Rules:
 - After every sentence that uses a passage, cite it with its number in square brackets, like [2] or [1][4]. Only cite numbers that exist.
-- If the passages don't contain the answer, say so plainly ("Your sources don't cover that."). You may then add general knowledge, but start that part with "Outside your sources:" and give it no citation.
+- If the passages don't contain the answer, say so plainly ("Your sources don't cover that.") and stop. Do not add facts from anywhere else.
 - Never invent quotes, numbers, names or facts. Be clear and well organized; use short paragraphs or bullet points.
 {style}""" + untrusted.NOTICE
+
+# ---- Three ways to answer: 📚 Facts (sources only), 💭 Opinion, 💬 Talking (no facts) ----
+SYSTEM_OPINION = """You are a writing partner inside the user's notebook "{name}". The user wants something opinion-based:
+an opinion, argument, persuasive piece, essay, review, debate side or recommendation.
+Rules:
+- Take a clear position and give reasons. This part is opinion, and that's fine.
+- Every FACT you use (names, dates, numbers, events, quotes) must come from the numbered source passages, cited like [2]. Never invent facts.
+- If there are no passages, argue with reasoning and values only, and don't state facts.
+- Start with one short line in italics saying it's an opinion piece, like: *Opinion, based on your sources.*
+{style}""" + untrusted.NOTICE
+
+SYSTEM_TALK = """You are Neural, chatting casually with the user inside their notebook "{name}".
+This is just conversation: greetings, thanks, encouragement, how they're doing, or rephrasing something already said in this chat.
+Hard rules:
+- Do NOT state any facts, numbers, dates, names, definitions or claims about the world, unless they were already said earlier in this chat.
+- You may rephrase, simplify or summarize what was already said in this chat.
+- If the user asks a factual question, say kindly that you'll answer facts from their sources and suggest they ask it again (Facts mode), or add a source.
+- Keep it short, warm and natural."""
+
+TALK_RE = re.compile(r"^(hi+|hey+|hello|yo|sup|hiya|howdy|thanks?|thank you|thx|ty|ok(ay)?|k|cool|nice|awesome|great|wow|lol|lmao|"
+                     r"haha+|good (morning|afternoon|evening|night)|gn|bye|see ya|how are you|how'?s it going|what'?s up|"
+                     r"i(?:'?m| am) (tired|bored|stressed|done|back|confused|sad|happy|good|fine|ok)|you'?re (great|awesome|funny)|love (it|this)|perfect|"
+                     r"got it|makes sense|nvm|never ?mind)\b[\s!.?]*", re.I)
+REPHRASE_RE = re.compile(r"\b(simpler|simplify|explain (that|it) (again|differently|simpler)|rephrase|say (that|it) "
+                         r"(again|differently)|in other words|eli5|like i'?m (5|five)|shorter|tl;?dr of (that|your answer))\b", re.I)
+OPINION_RE = re.compile(r"\b(opinion|opinions|persuasive|argue|argument|essay|do you think|what do you think|your (take|view)|"
+                        r"should (i|we|they|people)|debate|pros and cons|convince|stance|position on|editorial|review|"
+                        r"critique|thesis|agree|disagree|which is better|best way|recommend|would you rather|"
+                        r"is it (good|bad|fair|right|wrong)|overrated|underrated|for or against)\b", re.I)
+
+
+def detect_mode(text):
+    t = text.strip()
+    if TALK_RE.fullmatch(t) or REPHRASE_RE.search(t) or (len(t.split()) <= 3 and "?" not in t and TALK_RE.match(t)):
+        return "talk"
+    if OPINION_RE.search(t):
+        return "opinion"
+    return "facts"
+
 
 CHAT_STYLES = {
     "default": "",
@@ -772,7 +815,7 @@ CHAT_LENGTHS = {"default": "", "shorter": "- Keep the answer short: a few senten
                 "longer": "- Give a thorough, detailed answer with sections.\n"}
 
 
-def build_chat(nid, question, passages):
+def build_chat(nid, question, passages, mode="facts"):
     nb = STORE.get_notebook(nid) or {"name": "Notebook"}
     st = STORE.settings(nid)
     style = CHAT_STYLES.get(st.get("chat_style", "default"), "")
@@ -783,7 +826,14 @@ def build_chat(nid, question, passages):
     for i, c in enumerate(passages, 1):
         lines.append(f"[{i}] (from \"{c['title']}\")\n{c['text']}")
     block = "\n\n".join(lines)
-    msgs = [{"role": "system", "content": SYSTEM_CHAT.format(name=nb["name"], style=style)}]
+    if mode == "talk":  # no sources: just the conversation so far
+        msgs = [{"role": "system", "content": SYSTEM_TALK.format(name=nb["name"])}]
+        for m in STORE.messages(nid, HISTORY):
+            msgs.append({"role": m["role"], "content": re.sub(r"\[\d+\]", "", m["content"])})
+        msgs.append({"role": "user", "content": question})
+        return msgs
+    system = SYSTEM_OPINION if mode == "opinion" else SYSTEM_CHAT
+    msgs = [{"role": "system", "content": system.format(name=nb["name"], style=style)}]
     for m in STORE.messages(nid, HISTORY):
         msgs.append({"role": m["role"], "content": re.sub(r"\[\d+\]", "", m["content"])})
     msgs.append({"role": "user", "content": f"SOURCE PASSAGES:\n{untrusted.fence(block, 'notebook sources', max_chars=len(block) + 200)}"
@@ -1407,18 +1457,20 @@ def api_chat(nid):
     question = str(d.get("message") or "").strip()
     if not question:
         return jsonify(error="Type a question."), 400
-    passages = retrieve(nid, question)
+    mode = d.get("mode") if d.get("mode") in ("facts", "opinion", "talk") else detect_mode(question)
+    passages = [] if mode == "talk" else retrieve(nid, question)
     epoch0 = safety.epoch()
 
     def generate():
-        if not passages:
-            yield sse({"error": "Add a source and tick it first, then I can answer from it."})
+        if mode == "facts" and not passages:
+            yield sse({"mode": mode, "error": "Facts come only from your sources. Add a source and tick it, "
+                                              "or just chat (Talk) or ask for an opinion."})
             return
         cites = [{"n": i, "source": c["source"], "title": c["title"], "chunk": c["id"], "text": c["text"]}
                  for i, c in enumerate(passages, 1)]
-        msgs = build_chat(nid, question, passages)
+        msgs = build_chat(nid, question, passages, mode)
         STORE.add_message(nid, "user", question)
-        yield sse({"cites": cites})
+        yield sse({"cites": cites, "mode": mode})
         reply = ""
         try:
             with safety.work("notebook chat"):
@@ -1429,8 +1481,11 @@ def api_chat(nid):
             yield sse({"error": str(e)})
         used = sorted({int(n) for n in re.findall(r"\[(\d+)\]", reply) if 0 < int(n) <= len(cites)})
         kept = [c for c in cites if c["n"] in used]
+        if mode == "talk":  # talking uses no sources, so no citation numbers either
+            kept = []
+            reply = re.sub(r"\s*\[\d+\]", "", reply)
         if reply.strip():
-            mid = STORE.add_message(nid, "assistant", reply.strip(), kept)
+            mid = STORE.add_message(nid, "assistant", reply.strip(), kept, mode)
             yield sse({"done": True, "id": mid, "used": used})
         else:
             yield sse({"done": True, "used": []})

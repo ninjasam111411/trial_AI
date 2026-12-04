@@ -82,12 +82,18 @@
     <div id="messages" class="panelBody"></div>
     <div class="composerWrap">
       <div id="suggest"></div>
+      <div id="modeBar" class="modeBar" title="How Neural answers">
+        <button type="button" data-mode="auto" class="on">✨ Auto</button>
+        <button type="button" data-mode="facts">📚 Facts</button>
+        <button type="button" data-mode="opinion">💭 Opinion</button>
+        <button type="button" data-mode="talk">💬 Talk</button>
+      </div>
       <form id="composer">
         <textarea id="input" rows="1" placeholder="Start typing..."></textarea>
         <span id="srcBadge" class="srcBadge"></span>
         <button id="sendBtn" class="sendBtn" type="submit" title="Send"><i data-i="send"></i></button>
       </form>
-      <div class="disclaimer">Answers come only from your ticked sources, and can still be wrong. Check the citations.</div>
+      <div class="disclaimer" id="modeHint">Facts come only from your ticked sources (check the citations). Opinions are labeled. Talk never gives facts.</div>
     </div>
   </div>
 
