@@ -581,6 +581,12 @@ def embed(texts, model):
 # ---------------------------------------------------------------- reading sources
 def text_from_upload(filename, data):
     ext = os.path.splitext(filename or "")[1].lower()
+    import ocr
+    if ext in ocr.IMAGE_TYPES:  # 📸 a photo of notes or a worksheet
+        try:
+            return ocr.read_image(filename, data)
+        except ocr.OCRError as e:
+            raise ValueError(str(e)) from None
     if ext not in UPLOAD_EXT:
         raise ValueError(f"I can't read {ext or 'that kind of'} files yet. Try PDF, Word (.docx), text, Markdown or CSV.")
     if ext == ".pdf":

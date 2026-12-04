@@ -135,6 +135,14 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## 📸 Photos of notes + 📅 Planner
+
+- **Photos:** attach a photo or screenshot of notes, a worksheet or a whiteboard (in chat, Classes or Notebooks) and
+  Neural reads the text. On a Mac it uses Apple's own text recognition (handles handwriting, offline).
+- **Planner:** Classes → **📅 Planner** shows a calendar of tests and homework found in your notes ("test on
+  friday") plus anything you add. Tick things off, turn on **🔔 Remind me** (the day before and the morning of, while
+  Neural is open), or **Add to my calendar** to import into Apple/Google Calendar.
+
 ## 🎯 Personalize + 💡 About you
 
 - **Settings → Smart model → 🎯 Personalize it** trains the Smart model on answers you taught Neural and chats you

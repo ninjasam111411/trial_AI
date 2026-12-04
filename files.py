@@ -51,8 +51,12 @@ def extract_text(name, data):
             raise FileError("Reading Word files needs python-docx (pip install python-docx).")
         d = docx.Document(BytesIO(data))
         return "\n\n".join(p.text for p in d.paragraphs)
-    if ext in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}:
-        raise FileError("I can't see pictures yet. I can read text, PDF, Word and code files.")
+    if ext in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".heic", ".heif", ".tif", ".tiff"}:
+        import ocr  # 📸 photos of notes, worksheets, screenshots
+        try:
+            return ocr.read_image(name, data)
+        except ocr.OCRError as e:
+            raise FileError(str(e)) from None
     raise FileError(f"I can't read {ext or 'that kind of'} files yet. "
                     "Try text, PDF, Word (.docx) or code files.")
 

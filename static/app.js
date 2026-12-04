@@ -1583,8 +1583,16 @@ setInterval(refreshUpdate, 60 * 1000);
 
 // ---------- 📓 Classes ----------
 const classesModal = $("#classes-modal");
-async function openClasses() {
+function classesTab(tab) {
+  document.querySelectorAll("#classes-modal .ctab").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
+  $("#class-notes-pane").hidden = tab !== "notes";
+  $("#planner-pane").hidden = tab !== "planner";
+  if (tab === "planner") renderPlanner();
+}
+document.querySelectorAll("#classes-modal .ctab").forEach((b) => (b.onclick = () => classesTab(b.dataset.tab)));
+async function openClasses(tab) {
   classesModal.hidden = false;
+  classesTab(typeof tab === "string" ? tab : "notes");
   document.body.classList.remove("side-open");
   let data;
   try { data = (await api("/api/classes")).classes; } catch (err) { return toast(err.message, "bad"); }
@@ -1612,7 +1620,7 @@ async function openClasses() {
     list.append(box);
   }
 }
-$("#open-classes").onclick = openClasses;
+$("#open-classes").onclick = () => openClasses();
 classesModal.addEventListener("click", (e) => {
   if (e.target === classesModal || e.target.closest("[data-close]")) classesModal.hidden = true;
 });
@@ -1785,8 +1793,8 @@ async function loadHome() {
     for (const d of h.due) {
       const row = el("button", "up-row");
       row.type = "button";
-      row.append(el("b", "", `${d.class} ${d.task}`), el("span", d.days <= 2 ? "soon" : "muted", `${d.label} · ${d.when}`));
-      row.onclick = () => sendMessage(`Quiz me on ${d.class.toLowerCase()}`);
+      row.append(el("b", "", d.title), el("span", d.days <= 2 ? "soon" : "muted", `${d.label} · ${d.when}`));
+      row.onclick = () => (d.class ? sendMessage(`Quiz me on ${d.class.toLowerCase()}`) : openClasses("planner"));
       up.append(row);
     }
   }
@@ -2023,3 +2031,92 @@ $("#cloud-disconnect").onclick = async () => {
 };
 $("#cloud-auto").onchange = (e) => api("/api/cloud/settings", { method: "POST", body: JSON.stringify({ auto: e.target.checked }) });
 
+
+
+// ---------- 📅 Planner ----------
+let plannerMonth = null;
+async function renderPlanner() {
+  let data;
+  try { data = await api("/api/planner"); } catch { return; }
+  const items = data.items;
+  $("#plan-class-list").innerHTML = data.classes.map((c) => `<option value="${c}">`).join("");
+  // month calendar
+  const now = new Date();
+  plannerMonth = plannerMonth || new Date(now.getFullYear(), now.getMonth(), 1);
+  const y = plannerMonth.getFullYear(), m = plannerMonth.getMonth();
+  $("#plan-month").textContent = plannerMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const grid = $("#plan-grid");
+  grid.innerHTML = "";
+  ["S", "M", "T", "W", "T", "F", "S"].forEach((d) => grid.append(el("div", "pg-head", d)));
+  const first = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
+  for (let i = 0; i < first; i++) grid.append(el("div", "pg-day empty"));
+  const iso = (d) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  for (let d = 1; d <= days; d++) {
+    const cell = el("div", "pg-day");
+    if (y === now.getFullYear() && m === now.getMonth() && d === now.getDate()) cell.classList.add("today");
+    cell.append(el("span", "pg-num", String(d)));
+    items.filter((it) => it.date === iso(d)).forEach((it) => {
+      const chip = el("span", "pg-item" + (it.done ? " done" : ""), it.title);
+      chip.title = it.title + (it.note ? " - " + it.note : "");
+      cell.append(chip);
+    });
+    cell.onclick = () => { $("#plan-date").value = iso(d); $("#plan-title").focus(); };
+    grid.append(cell);
+  }
+  // list
+  const list = $("#plan-list");
+  list.innerHTML = "";
+  const upcoming = items.filter((it) => it.days >= -1);
+  if (!upcoming.length) list.append(el("div", "muted small", "Nothing coming up. Add something below, or tell me in chat like \"history test on friday\"."));
+  for (const it of upcoming) {
+    const row = el("label", "plan-row" + (it.done ? " done" : ""));
+    const cb = el("input"); cb.type = "checkbox"; cb.checked = it.done;
+    cb.onchange = async () => { await api("/api/planner/done", { method: "POST", body: JSON.stringify({ key: it.key, done: cb.checked }) });
+                                if (cb.checked) toast("✅ Nice, one less thing!", "good"); renderPlanner(); loadHome(); };
+    const txt = el("span", "plan-txt");
+    txt.append(el("b", "", it.title), el("small", it.days <= 1 && !it.done ? "soon" : "muted", ` ${new Date(it.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${it.when}${it.auto ? " · from your notes" : ""}`));
+    row.append(cb, txt);
+    if (!it.auto) {
+      const del = el("button", "icon-btn", "✕"); del.type = "button"; del.title = "Remove";
+      del.onclick = async (e) => { e.preventDefault(); await api("/api/planner/delete", { method: "POST", body: JSON.stringify({ key: it.key }) }); renderPlanner(); };
+      row.append(del);
+    }
+    list.append(row);
+  }
+  $("#plan-remind").checked = store.get("neural-reminders") === "on" && "Notification" in window && Notification.permission === "granted";
+}
+$("#plan-prev").onclick = () => { plannerMonth = new Date(plannerMonth.getFullYear(), plannerMonth.getMonth() - 1, 1); renderPlanner(); };
+$("#plan-next").onclick = () => { plannerMonth = new Date(plannerMonth.getFullYear(), plannerMonth.getMonth() + 1, 1); renderPlanner(); };
+$("#plan-add").onclick = async () => {
+  const title = $("#plan-title").value.trim(), date = $("#plan-date").value, cls = $("#plan-class").value.trim();
+  if (!title || !date) return toast("Give it a name and a date.", "bad");
+  try { await api("/api/planner", { method: "POST", body: JSON.stringify({ title, date, class: cls }) });
+        $("#plan-title").value = ""; toast("📅 Added to your planner", "good"); renderPlanner(); loadHome(); }
+  catch (err) { toast(err.message, "bad"); }
+};
+$("#plan-remind").onchange = async (e) => {
+  if (e.target.checked) {
+    if (!("Notification" in window)) { e.target.checked = false; return toast("This browser can't show reminders.", "bad"); }
+    const p = await Notification.requestPermission();
+    if (p !== "granted") { e.target.checked = false; return toast("Reminders need permission. Allow notifications for this page.", "bad"); }
+    store.set("neural-reminders", "on"); toast("🔔 I'll remind you the day before and the morning of", "good"); checkReminders();
+  } else store.set("neural-reminders", "off");
+};
+// 🔔 reminders while Neural is open: the day before (after 3pm) and the morning of
+async function checkReminders() {
+  if (store.get("neural-reminders") !== "on" || !("Notification" in window) || Notification.permission !== "granted") return;
+  let data;
+  try { data = await api("/api/planner"); } catch { return; }
+  const hour = new Date().getHours();
+  for (const it of data.items) {
+    if (it.done) continue;
+    const when = it.days === 1 && hour >= 15 ? "tomorrow" : it.days === 0 && hour >= 7 ? "today" : null;
+    if (!when) continue;
+    const key = `neural-reminded-${it.key}-${when}`;
+    if (store.get(key)) continue;
+    store.set(key, "1");
+    new Notification(`📅 ${it.title} is ${when}`, { body: it.class ? `Want to study? Say "quiz me on ${it.class.toLowerCase()}".` : "From your Neural planner", icon: "/static/icons/icon-192.png" });
+  }
+}
+setInterval(checkReminders, 30 * 60 * 1000);
+setTimeout(checkReminders, 4000);

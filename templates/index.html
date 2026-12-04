@@ -93,7 +93,7 @@
           <div id="pm-sub" class="plus-menu pm-sub" role="menu" hidden></div>
         </div>
         <input type="file" id="attach-input" hidden
-               accept=".txt,.md,.pdf,.docx,.csv,.json,.py,.js,.ts,.html,.css,.lua,.luau,.xml,.log,.yml,.yaml,.java,.c,.cpp,.cs,.sql">
+               accept=".txt,.md,.pdf,.docx,.csv,.json,.py,.js,.ts,.html,.css,.lua,.luau,.xml,.log,.yml,.yaml,.java,.c,.cpp,.cs,.sql,.png,.jpg,.jpeg,.heic,.webp,.gif">
         <div class="input-col">
           <button type="button" id="target" class="target-pill" title="Choose which agent answers">🧠 Neural · picks the best agent ▾</button>
           <textarea id="input" rows="1" maxlength="4000" placeholder="Message Neural..." autofocus></textarea>
@@ -347,6 +347,11 @@
         <h2>📓 Classes</h2>
         <button class="icon-btn" data-close aria-label="Close">✕</button>
       </div>
+      <div class="ctabs">
+        <button type="button" class="ctab on" data-tab="notes">📓 Notes</button>
+        <button type="button" class="ctab" data-tab="planner">📅 Planner</button>
+      </div>
+      <div id="class-notes-pane">
       <p class="muted small">Tell Neural what's happening in class and give it your notes, and it knows what you're doing.
         In chat you can say <i>"in history we're learning about the civil war"</i>, <i>"math notes: test friday on fractions"</i>,
         or attach a file and say <i>"these are my science notes"</i>. Then ask <i>"what are we doing in history?"</i>
@@ -357,11 +362,33 @@
         <textarea id="class-text" rows="4" placeholder="What's happening in class, or paste your notes..."></textarea>
         <div class="train-actions">
           <button id="class-save" class="primary">Save note</button>
-          <label class="ghost file-btn">📎 Upload notes file<input id="class-file" type="file" hidden
-            accept=".txt,.md,.pdf,.docx,.csv,.html"></label>
+          <label class="ghost file-btn">📎 Upload notes (file or photo)<input id="class-file" type="file" hidden
+            accept=".txt,.md,.pdf,.docx,.csv,.html,.png,.jpg,.jpeg,.heic,.webp,.gif"></label>
         </div>
       </div>
       <div id="classes-list" class="classes-list"></div>
+      </div>
+      <div id="planner-pane" hidden>
+        <div class="plan-top">
+          <button id="plan-prev" class="icon-btn" type="button">‹</button>
+          <b id="plan-month"></b>
+          <button id="plan-next" class="icon-btn" type="button">›</button>
+          <span class="grow"></span>
+          <label class="small plan-remind"><input type="checkbox" id="plan-remind"> 🔔 Remind me</label>
+          <a class="ghost btn-link" href="/api/planner.ics" download>⬇ Add to my calendar</a>
+        </div>
+        <div id="plan-grid" class="plan-grid"></div>
+        <div class="class-form plan-form">
+          <input id="plan-title" placeholder="What's due? (e.g. Math test)" maxlength="120">
+          <input id="plan-class" list="plan-class-list" placeholder="Class (optional)" maxlength="40">
+          <datalist id="plan-class-list"></datalist>
+          <input id="plan-date" type="date">
+          <button id="plan-add" class="primary" type="button">Add</button>
+        </div>
+        <div id="plan-list" class="plan-list"></div>
+        <p class="muted small">Tests and homework in your notes ("test on friday") show up here by themselves.
+          "Add to my calendar" downloads a file Apple Calendar or Google Calendar can import.</p>
+      </div>
     </div>
   </div>
 
