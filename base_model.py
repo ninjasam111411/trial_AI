@@ -138,6 +138,14 @@ class BaseModel:
             self.tokenizer.chat_template = CHATML
         model = AutoModelForCausalLM.from_pretrained(path, local_files_only=True, dtype=torch.float32)
         params = sum(p.numel() for p in model.parameters())
+        self.personal = False
+        if (path / "personal" / "adapter_config.json").exists():  # 🎯 trained on your chats (personalize.py)
+            try:
+                from peft import PeftModel
+                model = PeftModel.from_pretrained(model, path / "personal").merge_and_unload()
+                self.personal = True
+            except Exception as e:  # noqa: BLE001
+                print(f"[base] Couldn't load your personalization: {e}")
         model.eval()
 
         bits = 32
@@ -165,7 +173,7 @@ class BaseModel:
         cfg = model.config
         m = MODELS[model_id]
         self.info = {"params": params, "base": m["name"], "base_id": model_id, "repo": m["repo"],
-                     "bits": bits, "layers": cfg.num_hidden_layers, "dim": cfg.hidden_size,
+                     "bits": bits, "personal": self.personal, "layers": cfg.num_hidden_layers, "dim": cfg.hidden_size,
                      "context": min(cfg.max_position_embeddings, 8192), "vocab": cfg.vocab_size}
 
     def chat(self, messages, temperature=0.3, max_tokens=600):

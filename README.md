@@ -135,6 +135,14 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## 🎯 Personalize + 💡 About you
+
+- **Settings → Smart model → 🎯 Personalize it** trains the Smart model on answers you taught Neural and chats you
+  gave a 👍 (a small LoRA add-on, minutes on a laptop). Run it again any time; **Undo** removes it.
+- **About you:** tell Neural "my name is ...", "my favorite color is ...", "i love soccer", "my birthday is march 3",
+  "my dog's name is ...". Ask "what do you know about me?". It greets you by name. See or delete it all in
+  Settings → Memory. "forget my birthday" forgets one thing.
+
 ## ✍️ Humanizer
 
 "humanize this: <text>" (or pick the **Humanizer** agent and paste text) rewrites it so it sounds like you.

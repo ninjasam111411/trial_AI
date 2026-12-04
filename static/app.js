@@ -665,7 +665,7 @@ async function refreshStats() {
     const num = el("div", "big-num", size);
     const txt = el("div", "");
     txt.append(el("div", "", s.model.base
-      ? `parameters · ${s.model.base} base model (SmolLM2), ${s.model.bits}-bit`
+      ? `parameters · ${s.model.base} base model (SmolLM2), ${s.model.bits}-bit${s.model.personal ? " · 🎯 trained on your chats" : ""}`
       : "parameters, trained from scratch"));
     txt.append(el("div", "muted", `${s.model.layers} layers · width ${s.model.dim} · reads ${s.model.context} tokens · vocab ${fmt(s.model.vocab)}`));
     card.append(num, txt);
@@ -798,7 +798,32 @@ function renderBase(s) {
     box.append(card);
   }
   $("#base-own").hidden = !b.active;
+  // 🎯 personalize
+  const pb = $("#personal-box"), pinfo = b.personal;
+  pb.hidden = !b.active;
+  if (b.active && pinfo) {
+    const when = pinfo.time ? new Date(pinfo.time * 1000).toLocaleDateString() : "";
+    $("#personal-info").textContent = (pinfo.personalized
+      ? `🎯 Personalized on ${pinfo.trained_on} examples (${when}). ` : "") +
+      (pinfo.examples < pinfo.min
+        ? `I have ${pinfo.examples} of the ${pinfo.min} examples I need. Teach me answers or give 👍 to good ones.`
+        : `${pinfo.examples} examples ready to learn from.`);
+    $("#personal-train").disabled = pinfo.examples < pinfo.min || s.training.running;
+    $("#personal-train").textContent = pinfo.personalized ? "Learn again" : "Learn from my chats";
+    $("#personal-undo").hidden = !pinfo.personalized;
+  }
 }
+$("#personal-train").onclick = async () => {
+  try { await api("/api/personalize", { method: "POST", body: JSON.stringify({}) }); toast("🎯 Learning from your chats...", "good"); }
+  catch (err) { toast(err.message, "bad"); }
+  refreshStats();
+};
+$("#personal-undo").onclick = async () => {
+  if (!confirm("Remove what the Smart model learned from your chats? (Your chats and taught answers stay.)")) return;
+  try { await api("/api/personalize", { method: "POST", body: JSON.stringify({ action: "remove" }) }); toast("Personalization removed"); }
+  catch (err) { toast(err.message, "bad"); }
+  refreshStats();
+};
 $("#base-own").onclick = async () => {
   try { await api("/api/base", { method: "POST", body: JSON.stringify({ id: null }) }); toast("Using Neural's own model"); }
   catch (err) { return alert(err.message); }
@@ -1613,7 +1638,27 @@ $("#class-file").onchange = async (e) => {
 };
 
 // ---------- 💡 What Neural remembers ----------
+async function renderAbout() {
+  const list = $("#about-list");
+  let d;
+  try { d = await api("/api/aboutme"); } catch { return; }
+  list.innerHTML = "";
+  const rows = Object.entries(d.facts).map(([k, v]) => [k[0].toUpperCase() + k.slice(1), v, { fact: k }])
+    .concat(d.likes.map((v) => ["Likes", v, { likes: v }]), d.dislikes.map((v) => ["Doesn't like", v, { dislikes: v }]));
+  if (!rows.length) list.append(el("div", "muted small", "Nothing yet. Try telling me your name."));
+  for (const [k, v, del] of rows) {
+    const row = el("div", "mem-row");
+    const txt = el("div", "");
+    txt.append(el("b", "", k), el("div", "muted small", v));
+    const x = el("button", "icon-btn", "✕");
+    x.title = "Forget this";
+    x.onclick = async () => { await api("/api/aboutme/delete", { method: "POST", body: JSON.stringify(del) }); renderAbout(); };
+    row.append(txt, x);
+    list.append(row);
+  }
+}
 async function renderMemories() {
+  renderAbout();
   const list = $("#memory-list");
   let data;
   try { data = (await api("/api/memories")).memories; } catch { return; }
