@@ -781,3 +781,11 @@ button.ask-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(13
   .np-pages { flex-direction: row; overflow-x: auto; max-height: none; }
   .np-page { min-width: 140px; }
 }
+
+.np-ctas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.np-ctas .np-cta { margin: 0; }
+.np-scan { display: block; text-align: center; padding: 9px 12px; border-radius: 10px; cursor: pointer; font-weight: 600;
+  border: 1px solid rgba(56, 189, 248, .5); background: rgba(56, 189, 248, .12); }
+.np-scan:hover { background: rgba(56, 189, 248, .2); }
+.draw-block[data-photo="1"] canvas { background-image: none; background: #fff; }
+@media (max-width: 760px) { .np-ctas { grid-template-columns: 1fr; } }

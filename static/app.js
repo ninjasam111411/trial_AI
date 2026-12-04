@@ -1709,7 +1709,7 @@ async function npOpenList(selectFirst = true) {
     b.onclick = () => npLoad(p.id);
     list.append(b);
   }
-  if (selectFirst && !np.id) d.pages.length ? npLoad(d.pages[0].id) : npBlank();
+  if (selectFirst && !np.id && !np.fresh) d.pages.length ? npLoad(d.pages[0].id) : npBlank();
 }
 
 async function npFlush() {
@@ -1717,7 +1717,7 @@ async function npFlush() {
 }
 
 function npBlank() {
-  np.id = null; np.dirty = false;
+  np.id = null; np.dirty = false; np.fresh = true;
   $("#np-title").value = ""; npEd.innerHTML = "";
   const last = store.get("neural-np-class") || "";
   $("#np-class").value = last;
@@ -1729,7 +1729,7 @@ async function npLoad(id) {
   await npFlush();
   let p;
   try { p = await api("/api/pages/" + id); } catch (err) { return toast(err.message, "bad"); }
-  np.id = p.id; np.dirty = false;
+  np.id = p.id; np.dirty = false; np.fresh = false;
   $("#np-title").value = p.title || "";
   $("#np-class").value = p.class || "";
   npEd.innerHTML = p.html || "";
@@ -1773,7 +1773,7 @@ async function npSave() {
   const title = $("#np-title").value.trim(), cls = $("#np-class").value.trim();
   const text = npText(npEd).replace(/\n{3,}/g, "\n\n").trim();
   const drawings = [...npEd.querySelectorAll("figure[data-draw]")].filter((f) => f._draw && !f._draw.empty())
-    .map((f) => ({ id: f.dataset.draw, png: f._draw.png() }));
+    .map((f) => ({ id: f.dataset.draw, png: f._draw.png(), photo: f.dataset.photo === "1" }));
   if (!title && !text && !drawings.length) { np.dirty = false; $("#np-status").textContent = ""; return; }
   const copy = npEd.cloneNode(true);
   copy.querySelectorAll("figure[data-draw]").forEach((f) => (f.innerHTML = ""));
@@ -1789,7 +1789,8 @@ async function npSave() {
       if (f && f._draw) f._draw.setRead(t);
     }
     $("#np-status").textContent = cls ? "Saved ✓" : "Saved ✓ · add a class so Neural files it";
-    if (isNew) npOpenList(false);
+    if (!title && r.title) $("#np-title").value = r.title;
+    if (isNew || (!title && r.title)) npOpenList(false);
   } catch (err) { np.dirty = true; $("#np-status").textContent = "Not saved: " + err.message; }
   np.saving = false;
   if (np.again) { np.again = false; npSave(); }
@@ -1898,7 +1899,9 @@ function npDrawBlock(fig, saved) {
   const colors = ["#1f2937", "#2563eb", "#dc2626", "#16a34a"];
   let color = colors[0], size = 3, erase = false;
   const canvas = document.createElement("canvas");
-  const read = el("div", "draw-read muted small", saved?.text ? "📖 Neural read: " + saved.text : "Write here. Neural reads your handwriting when you pause.");
+  const isPhoto = !!saved?.photo;
+  fig.dataset.photo = isPhoto ? "1" : "";
+  const read = el("div", "draw-read muted small", saved?.text ? "📖 Neural read: " + saved.text : isPhoto ? "📖 Reading your page..." : "Write here. Neural reads your handwriting when you pause.");
   const swatches = colors.map((c) => {
     const s = el("button", "swatch" + (c === color ? " on" : ""));
     s.type = "button"; s.style.background = c; s.title = "Pen color";
@@ -1978,11 +1981,64 @@ function npDrawBlock(fig, saved) {
       out.width = canvas.width; out.height = canvas.height;
       const o = out.getContext("2d");
       o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0);
-      return out.toDataURL("image/png");
+      return isPhoto ? out.toDataURL("image/jpeg", 0.85) : out.toDataURL("image/png");
     },
+    markInked() { inked = true; },
     setRead(t) { read.textContent = t ? "📖 Neural read: " + t : "🤔 I couldn't read that yet. Try writing a bit bigger."; },
   };
 }
+
+// 📷 scan a notebook page: photo -> a box on the page -> Neural reads it and files it under your class
+async function npScan(fileList) {
+  const files = [...fileList].filter((f) => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+  if (!files.length) return;
+  if (!$("#np-class").value.trim()) $("#np-class").value = store.get("neural-np-class") || "";
+  if (!$("#np-class").value.trim()) {
+    toast("Type the class first (like Science), then scan again.", "bad");
+    $("#np-class").focus();
+    return;
+  }
+  for (const f of files) {
+    let url;
+    try { url = await npShrink(f); } catch { toast(`I couldn't open ${f.name}. Try a JPG or PNG.`, "bad"); continue; }
+    const fig = document.createElement("figure");
+    fig.dataset.draw = npUid();
+    npEd.append(fig);
+    const after = document.createElement("div"); after.append(document.createElement("br")); fig.after(after);
+    const img = await new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = url; });
+    const w = Math.max(280, npEd.clientWidth - 30);
+    npDrawBlock(fig, { png: url, photo: true, h: Math.round((img.height * w) / img.width) });
+    fig._draw.markInked();
+  }
+  npEd.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" });
+  $("#np-status").textContent = "Reading your page...";
+  clearTimeout(np.timer);
+  npChanged(150);
+}
+function npShrink(file) {  // phone photos are huge: shrink to a size that reads well and saves fast
+  return new Promise((ok, bad) => {
+    const u = URL.createObjectURL(file);
+    const i = new Image();
+    i.onload = () => {
+      const scale = Math.min(1, 1600 / Math.max(i.width, i.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(i.width * scale); c.height = Math.round(i.height * scale);
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      ok(c.toDataURL("image/jpeg", 0.85));
+    };
+    i.onerror = () => { URL.revokeObjectURL(u); bad(); };
+    i.src = u;
+  });
+}
+$("#np-scan").onchange = (e) => { npScan(e.target.files); e.target.value = ""; };
+$("#np-scan2").onchange = async (e) => {
+  const fl = [...e.target.files]; e.target.value = "";
+  classesTab("write");
+  await npFlush();
+  npBlank();
+  npScan(fl);
+};
 
 $("#np-delete").onclick = async () => {
   if (!np.id) return npBlank();
