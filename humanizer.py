@@ -266,3 +266,99 @@ def humanize(text, prof, gen=None, target=90, max_rounds=8):
         best, best_score = cand, s
         steps.append((f"Round {rnd}", s))
     return best.strip(), steps
+
+
+# ---- 👔 formal you vs 💬 chat you ------------------------------------------------
+FORMAL_DEFAULT = {"no_apostrophe": False, "n": 0, "sent_len": 15, "lower_start": 0.0, "end_period": 1.0, "exclaim": 0.05,
+                  "question": 0.1, "emoji": 0.0, "lower_i": 0.0, "contractions": 0.5, "comma": 6, "slang": {}, "examples": []}
+SAMPLE_REG_RE = re.compile(r"^(?:here'?s|this is) (?:a sample of )?(?:how i write|my writing)\s*(?P<reg>formally|formal|casually|casual|"
+                           r"when (?:i'?m )?(?:texting|chatting))?\s*[:\-]\s*(?P<text>.+)$", re.I | re.S)
+FORCE_RE = re.compile(r"^(?:please )?humani[sz]e (?P<reg>formal(?:ly)?|casual(?:ly)?|chat)\s*[:\-]\s*(?P<text>.+)$", re.I | re.S)
+# Teaching it: "emails to my teacher are formal", "anything for school is formal", "texts to friends are casual"
+RULE_RE = re.compile(r"^(?:remember(?: that)?|from now on,?|fyi,?)?\s*(?:when (?:it'?s|i write|i'?m writing) |anything (?:for|to) |"
+                     r"stuff (?:for|to) |things (?:for|to) |if it'?s )?(?P<what>[\w' ,.-]{3,60}?)\s+(?:is|are|should be|=|means)\s+"
+                     r"(?:always |usually )?(?P<reg>formal|casual|chat ?speak|informal)\b", re.I)
+CORRECT_RE = re.compile(r"^(?:no,? )?(?:that|this|it)? ?(?:should (?:be|sound)|needs to be|make it|was supposed to be|"
+                        r"is|'s|do it|redo it|try it)? ?(?:more )?(?P<reg>formal|casual|chattier|informal|professional)"
+                        r"(?: instead| please| is right| was right)?[.!]*$", re.I)
+CONFIRM_RE = re.compile(r"^(?P<reg>formal|casual) is right[.!]*$", re.I)
+FORMAL_CUES = re.compile(r"\b(dear|sincerely|regards|best wishes|to whom|i am writing|hi (?:mr|mrs|ms|dr|professor)\.?|"
+                         r"(?:mr|mrs|ms|dr)\. [A-Z]|professor|teacher|principal|boss|manager|coworkers?|colleagues?|client|"
+                         r"customer|interview|application|cover letter|resume|essay|report|thesis|paper|assignment|"
+                         r"email|e-mail|letter|proposal|meeting|deadline|follow(?:ing)? up|please let me know|attached|"
+                         r"thank you for (?:your|the)|i would like to|appreciate)\b", re.I)
+CASUAL_CUES = re.compile(r"\b(lol|lmao|omg|bro|dude|bestie|haha+|hehe|text(?:ing)?|dm|group ?chat|snap(?:chat)?|caption|"
+                         r"friends?|bff|mom|dad|sis|bro|gonna|wanna|idk|tbh|rn|u|ur|pls|ngl|fr)\b|[\U0001F300-\U0001FAFF]", re.I)
+STOP = set("a an the to of in on for with and or is are was be it this that my me you your i do can my our when if "
+           "its it's stuff things anything something always usually humanize rewrite make sound like going will would "
+           "just really very right now today tonight tomorrow get got have has had not but so because about from "
+           "there here they them what want need know think one all some more also then than out up".split())
+
+
+def looks_formal(msg):
+    """One of your own messages that's written formally (capitals, full stops, no slang)."""
+    m = msg.strip()
+    return (len(m.split()) >= 8 and m[:1].isupper() and m.rstrip().endswith((".", "?"))
+            and not CASUAL_CUES.search(m) and m.count(".") >= 1)
+
+
+def profiles(messages, samples):
+    """-> {"casual": profile, "formal": profile} from your messages + samples you gave."""
+    casual = [m for m in messages if not looks_formal(m)] + samples.get("casual", [])
+    formal = [m for m in messages if looks_formal(m)] + samples.get("formal", [])
+    out = {"casual": profile(casual) if len(casual) >= 5 else dict(DEFAULT)}
+    out["formal"] = dict(FORMAL_DEFAULT)
+    if len(formal) >= 2:  # your formal writing, but always capitals, full stops and no slang
+        f = profile(formal)
+        out["formal"].update(sent_len=f["sent_len"], contractions=f["contractions"], comma=f["comma"],
+                             exclaim=min(f["exclaim"], .2), examples=f["examples"])
+    out["formal"]["n"], out["casual"]["n"] = len(formal), len(casual)
+    return out
+
+
+def _stem(w):
+    return re.sub(r"(ies|es|s)$", "", w) if len(w) > 4 else w
+
+
+def _keywords(text):
+    return [_stem(w) for w in re.findall(r"[a-z']{3,}", text.lower()) if w not in STOP][:8]
+
+
+def learn_rule(store, what, reg):
+    reg = "formal" if reg.lower().startswith("formal") else "casual"
+    words = _keywords(what)
+    if words:
+        store.setdefault("rules", []).append({"words": words, "register": reg, "said": what.strip()[:80]})
+        store["rules"] = store["rules"][-60:]
+    return reg, words
+
+
+def learn_words(store, text, reg, amount=1):
+    w = store.setdefault("weights", {})
+    for k in set(_keywords(text)):
+        w.setdefault(k, {"formal": 0, "casual": 0})[reg] += amount
+
+
+def pick_register(text, context, store):
+    """-> (register, reason). context = what you said around the text ("email to my teacher")."""
+    both = f"{context} {text}"
+    have = {_stem(w) for w in re.findall(r"[a-z']{3,}", both.lower())}
+    for rule in reversed(store.get("rules", [])):  # what you taught it wins
+        if all(_stem(w) in have for w in rule["words"][:3]):
+            return rule["register"], f"you said {rule['said']} is {rule['register']}"
+    score = 0.0
+    for k in set(_stem(w) for w in re.findall(r"[a-z']{3,}", both.lower()) if w not in STOP):
+        wt = store.get("weights", {}).get(k)
+        if wt:
+            score += (wt["formal"] - wt["casual"]) * 0.8
+    f, c = len(FORMAL_CUES.findall(both)), len(CASUAL_CUES.findall(both))
+    score += f * 1.2 - c * 1.2
+    if score > 0.5:
+        cue = FORMAL_CUES.search(both)
+        return "formal", (f'it has "{cue.group(0)}"' if cue else "it looks like formal writing")
+    if score < -0.5:
+        cue = CASUAL_CUES.search(both)
+        return "casual", (f'it has "{cue.group(0)}"' if cue else "it looks casual")
+    # No clues: go by the text itself.
+    return ("formal", "it's written formally") if looks_formal(text) and len(_sentences(text)) >= 2 else \
+        ("casual", "it reads like a chat message")
