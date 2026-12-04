@@ -28,7 +28,7 @@ if [ ! -x .venv/bin/python ] || ! .venv/bin/python -c "import sys; assert sys.ve
 fi
 
 # Install anything missing (also fixes a .venv that was made without packages).
-if ! .venv/bin/python -c "import flask, torch, tokenizers, spellchecker" >/dev/null 2>&1; then
+if ! .venv/bin/python -c "import flask, torch, tokenizers, spellchecker, requests, pptx" >/dev/null 2>&1; then
   echo "Installing what Neural needs (this can take a few minutes)..."
   uv pip install --python .venv/bin/python -r requirements.txt || fail "couldn't install the packages."
 fi
