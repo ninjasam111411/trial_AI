@@ -171,6 +171,16 @@
         <div id="base-plans" class="big-plans"></div>
         <button id="base-own" class="link" hidden>Use my own self-trained model instead</button>
       </div>
+      <div class="big-box" id="personal-box" hidden>
+        <h3>🎯 Personalize it <span class="pill">learns from you</span></h3>
+        <p class="muted small">Trains the Smart model on answers you taught Neural and chats you gave a 👍, so it answers
+          more like you want. Takes a few minutes. Run it again whenever you've taught it more.</p>
+        <div id="personal-info" class="small"></div>
+        <div class="train-actions">
+          <button id="personal-train" class="primary">Learn from my chats</button>
+          <button id="personal-undo" class="link" hidden>Undo personalization</button>
+        </div>
+      </div>
 
         </section>
         <section class="tab-pane" data-pane="training" hidden>
@@ -212,6 +222,12 @@
         </section>
         <section class="tab-pane" data-pane="memory" hidden>
           <h3 class="pane-title">Memory</h3>
+      <div class="memory-box about-box">
+        <b>💡 About you</b>
+        <p class="muted small">Things you told me about yourself, like "my name is ...", "my favorite color is ...", "i love soccer".
+          Ask "what do you know about me?" anytime. ✕ to forget one.</p>
+        <div id="about-list" class="memory-list"></div>
+      </div>
       <details id="memory-box" class="memory-box" open>
         <summary>💡 What I remember <span id="memory-count" class="muted small"></span></summary>
         <p class="muted small">Things people taught me and things I looked up. ✕ to forget one, or say "forget that" in chat.

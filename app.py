@@ -24,6 +24,7 @@ import uuid
 
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
+import aboutme
 import classes
 import cloud
 import files
@@ -192,6 +193,11 @@ def chat():
         class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
     if not class_hit and app_pick and not (MCP_ON and local):
         class_hit = ("🔌 Apps can only be used from this computer.", {"agent": "tools", "source": "tool"})
+    # 💡 Things about you: "my name is ...", "what's my favorite color?"
+    if not class_hit and not app_pick and agent in (None, "memory", "friend"):
+        about = aboutme.respond(g.uid, message)
+        if about:
+            class_hit = (about, {"agent": "memory", "source": "memory"})
     # ✍️ Humanizer: "humanize this: ..." or the Humanizer agent picked
     if not class_hit and not app_pick:
         class_hit = humanize_reply(message, agent)
@@ -254,6 +260,10 @@ def chat():
                                   result["source"], result["corrected"])
 
     memory.add_message(cid, "User", message, corrected=result["corrected"])
+    you = aboutme.name(g.uid)
+    if you and re.match(r"^(hi|hey|hello|yo|hiya|good (morning|afternoon|evening))\b", message.strip(), re.I) \
+            and re.match(r"^(hi|hey|hello|hiya|yo)\b", result["answer"], re.I) and you not in result["answer"]:
+        result["answer"] = re.sub(r"^(\w+)", rf"\1 {you}", result["answer"], count=1)  # "Hey Eleanor!"
     if style == "focus" and result.get("source") not in ("code", "file", "humanizer"):
         result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
@@ -437,6 +447,8 @@ def home_screen():
     data = class_store.load(g.uid)
     hour = dt.datetime.now().hour
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
+    if aboutme.name(g.uid):
+        hello += f", {aboutme.name(g.uid)}"
     due = study.due_dates(data)[:4]
     for d in due:
         d["label"] = classes.dt_label(d["date"])
@@ -641,6 +653,56 @@ def feedback():
 def memories():
     items = brain.taught.all()
     return jsonify({"memories": [{"i": i, **t} for i, t in enumerate(items)][::-1]})
+
+
+@app.get("/api/aboutme")
+def aboutme_get():
+    return jsonify(aboutme.load(g.uid))
+
+
+@app.post("/api/aboutme/delete")
+def aboutme_delete():
+    data = request.get_json(silent=True) or {}
+    d = aboutme.load(g.uid)
+    if data.get("fact"):
+        d["facts"].pop(data["fact"], None)
+    for k in ("likes", "dislikes"):
+        if data.get(k) in d[k]:
+            d[k].remove(data[k])
+    aboutme.save(g.uid, d)
+    return jsonify(d)
+
+
+@app.post("/api/personalize")
+def personalize_run():
+    """🎯 Train the Smart model on your chats (or remove that training)."""
+    import base_model
+    import personalize
+    if not is_admin():
+        return jsonify({"error": "Admin password needed."}), 403
+    mid = base_model.active()
+    if not mid:
+        return jsonify({"error": "Turn on a Smart model first (Smart model tab)."}), 400
+    if (request.get_json(silent=True) or {}).get("action") == "remove":
+        personalize.remove(mid)
+        brain.reload_model()
+        return jsonify({"ok": True, "status": personalize.status(mid)})
+    st = personalize.status(mid)
+    if st["examples"] < st["min"]:
+        return jsonify({"error": f"I need at least {st['min']} examples to learn from (answers you taught me or chats "
+                                 f"you gave a 👍). You have {st['examples']} so far."}), 400
+    if training["running"]:
+        return jsonify({"error": "Wait for the current training or download to finish."}), 409
+    training.update(running=True, stage="Starting", progress=0, log=[], error=None, stopping=False, big=None, base=None)
+    py = sys.executable
+    steps = []
+    try:
+        import peft  # noqa: F401
+    except ImportError:
+        steps.append(("Installing what it needs", [py, "-m", "pip", "install", "peft"]))
+    steps.append(("Learning from your chats", [py, "-u", "personalize.py", mid]))
+    threading.Thread(target=run_steps, args=(steps,), daemon=True).start()
+    return jsonify({"ok": True})
 
 
 @app.post("/api/memories/delete")
@@ -878,7 +940,14 @@ def get_encyclopedia():
 
 def _base_status():
     import base_model
-    return base_model.status()
+    st = base_model.status()
+    if st["active"]:
+        try:
+            import personalize
+            st["personal"] = personalize.status(st["active"])
+        except Exception:  # noqa: BLE001
+            pass
+    return st
 
 
 def device_name():
