@@ -231,21 +231,28 @@ function menu(anchor, items) {
 function closeMenu() { $("menu").hidden = true; }
 
 // ---------------------------------------------------------------- status
+// the banner under the top bar: ✕ hides it, and it stays hidden until the message changes
+function showTip(html) {
+  const tip = $("tip");
+  if (!html || lsGet("nbTipHidden", []).includes(html)) { tip.hidden = true; return; }
+  tip.innerHTML = `<span class="tipText">${html}</span>`;
+  const x = btn("tipClose", "✕", () => { lsSet("nbTipHidden", [...lsGet("nbTipHidden", []).slice(-9), html]); tip.hidden = true; }, "Hide this");
+  tip.appendChild(x);
+  tip.hidden = false;
+}
 async function loadStatus() {
   try { S.status = await api("/api/nb/status"); } catch (_) { S.status = null; }
   const pill = $("modelPill"), tip = $("tip");
   if (!S.status || !S.status.ollama) {
     pill.textContent = "AI offline";
     pill.className = "pill warn";
-    tip.innerHTML = "Notebooks needs a smart model. Easiest: in Neural, open <b>Settings → Smart model</b> and click <b>Download &amp; use</b> on Smart (no admin needed), then reload this page. Or install <b>Ollama</b> from ollama.com and run <code>ollama pull qwen3:8b</code> once.";
-    tip.hidden = false;
+    showTip("Notebooks needs a smart model. Easiest: in Neural, open <b>Settings → Smart model</b> and click <b>Download &amp; use</b> on Smart (no admin needed), then reload this page. Or install <b>Ollama</b> from ollama.com and run <code>ollama pull qwen3:8b</code> once.");
     return;
   }
   pill.textContent = S.status.model + (S.status.embed_model ? " · smart search" : "");
   pill.className = "pill" + (S.status.model_installed ? "" : " warn");
   if (S.status.local) {  // running on Neural's own Smart model, no Ollama
-    tip.innerHTML = "Running on Neural's own Smart model. For longer sources and better Studio results, pick <b>Smartest</b> in Settings → Smart model, or install Ollama.";
-    tip.hidden = false;
+    showTip("Running on Neural's own Smart model. For longer sources and better Studio results, pick <b>Smartest</b> in Settings → Smart model, or install Ollama.");
     return;
   }
   const tips = [];
@@ -253,8 +260,7 @@ async function loadStatus() {
   else if (!/qwen|llama3\.1|gemma3:12|nemo|14b/i.test(S.status.model))
     tips.push(`For much better results run <code>ollama pull ${esc(S.status.suggested_model)}</code> once (free, about 5 GB). Neural switches to it automatically.`);
   if (!S.status.embed_model) tips.push("Run <code>ollama pull nomic-embed-text</code> (270 MB) so Notebooks finds passages by meaning.");
-  tip.innerHTML = tips.join(" &nbsp;·&nbsp; ");
-  tip.hidden = !tips.length;
+  showTip(tips.join(" &nbsp;·&nbsp; "));
 }
 
 // ---------------------------------------------------------------- home
@@ -1862,8 +1868,13 @@ function setSide(hidden) {
   app.classList.toggle("sideHidden", hidden);
   lsSet("nbSideHidden", hidden);
 }
-$("sideHide").onclick = () => setSide(true);
-$("sideShow").onclick = () => setSide(false);
+document.querySelectorAll(".sideBrand, .topBrand").forEach((a) => {
+  a.title = "Hide / show your notebooks";
+  a.onclick = (e) => {
+    e.preventDefault();
+    setSide(narrow() ? $("nbApp").classList.contains("sideShown") : !$("nbApp").classList.contains("sideHidden"));
+  };
+});
 $("sideList").addEventListener("click", () => { if (narrow()) setSide(true); });
 if (lsGet("nbSideHidden", false)) $("nbApp").classList.add("sideHidden");
 document.querySelectorAll("[data-expand]").forEach((b) => (b.onclick = () => togglePane(b.dataset.expand, false)));
