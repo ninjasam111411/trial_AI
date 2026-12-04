@@ -873,17 +873,19 @@ STUDIO = {
     "mindmap": "Mind Map",
     "report": "Reports",
     "flashcards": "Flashcards",
+    "games": "Games",
     "quiz": "Quiz",
     "infographic": "Infographic",
     "slides": "Slide Deck",
     "table": "Data Table",
 }
 TOOLS = dict(STUDIO, **{k: v[0] for k, v in REPORTS.items()})
-JSON_TOOLS = {"flashcards", "quiz", "mindmap", "podcast", "video", "slides", "infographic", "table"}
+JSON_TOOLS = {"flashcards", "games", "quiz", "mindmap", "podcast", "video", "slides", "infographic", "table"}
 LEVELS = {"beginner": "Explain for a beginner with no background.", "default": "",
           "expert": "Assume an expert audience; be precise and technical."}
 
 PROMPTS = {
+    "games": 'Make {count} short term/answer pairs for study games ({difficulty}). The "front" is a key term, name, date or idea (max 5 words) and the "back" is its short answer or definition (max 10 words). Every back must be different. Reply with JSON only: {{"cards": [{{"front": "term", "back": "short answer"}}]}}',
     "flashcards": 'Make {count} flashcards that test the important facts and ideas ({difficulty}). Reply with JSON only: {{"cards": [{{"front": "question or term", "back": "short answer"}}]}}',
     "quiz": 'Make a {count}-question multiple-choice quiz ({difficulty}). Each question has 4 options and exactly one correct one. Reply with JSON only: {{"questions": [{{"q": "question", "options": ["A", "B", "C", "D"], "answer": 0, "hint": "a small hint that does not give it away", "why": "one-sentence explanation"}}]}} where answer is the index (0-3) of the correct option.',
     "mindmap": 'Make a mind map of the main topics. Reply with JSON only: {"title": "central topic", "children": [{"title": "topic", "children": [{"title": "subtopic", "children": []}]}]}. 3-7 main topics, each with 2-5 subtopics, up to 3 levels deep. Short labels (max 6 words).',
@@ -945,10 +947,13 @@ def run_tool(nid, kind, focus="", options=None):
     elif kind == "table":
         what = str(options.get("prompt") or "").strip()
         prompt = PROMPTS["table"].format(what=f" about: {what[:400]}" if what else "")
-    elif kind in ("flashcards", "quiz"):
+    elif kind in ("flashcards", "quiz", "games"):
         count = {"fewer": 8, "default": 15, "more": 25}[_opt(options, "count", {"fewer", "default", "more"}, "default")]
         diff = _opt(options, "difficulty", {"easy", "medium", "hard"}, "medium")
-        prompt = PROMPTS[kind].format(count=count if kind == "flashcards" else max(5, count * 2 // 3), difficulty=f"{diff} difficulty")
+        if kind == "games":
+            count = 12
+        prompt = PROMPTS[kind].format(count=count if kind in ("flashcards", "games") else max(5, count * 2 // 3),
+                                      difficulty=f"{diff} difficulty")
     else:
         prompt = PROMPTS[kind]
     if level:
@@ -983,6 +988,16 @@ def _strs(xs, n=12, size=300):
 
 
 def _check_json(kind, data):
+    if kind == "games":
+        out = _check_json("flashcards", data)
+        seen, cards = set(), []
+        for c in out["cards"]:
+            if c["back"].lower() not in seen:
+                seen.add(c["back"].lower())
+                cards.append(c)
+        if len(cards) < 4:
+            raise ValueError("not enough pairs")
+        return {"cards": cards[:16]}
     if kind == "flashcards":
         cards = data["cards"] if isinstance(data, dict) else data
         cards = [{"front": str(c["front"]), "back": str(c["back"])} for c in cards if c.get("front")]
@@ -1164,7 +1179,7 @@ def note_to_markdown(n):
     except ValueError:
         return n["body"]
     k = n["kind"]
-    if k == "flashcards":
+    if k in ("flashcards", "games"):
         return "\n".join(f"- **{c['front']}** - {c['back']}" for c in d["cards"])
     if k == "quiz":
         out = []

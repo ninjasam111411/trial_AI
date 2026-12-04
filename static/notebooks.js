@@ -32,6 +32,7 @@ const P = {
   mindmap: '<circle cx="5.5" cy="12" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/><path d="M8 12h3c2 0 2-6.5 5-6.5M11 12c2 0 2 6.5 5 6.5"/>',
   report: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M9 12h6M9 16h6"/>',
   flashcards: '<rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 012 2v11"/>',
+  games: '<path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-7 2.6l-.6-.6h-4.8l-.6.6A4 4 0 0 1 2 13v-1a4 4 0 0 1 4-4z"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/>',
   quiz: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5M12 17.2h.01"/>',
   infographic: '<path d="M4 20V11M10 20V5M16 20v-7M21 20H3"/>', slides: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M12 16v4M8 20h8"/>',
   table: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
@@ -843,11 +844,11 @@ async function chatSettings() {
 // ---------------------------------------------------------------- studio
 const STUDIO_TILES = [
   ["podcast", "Audio Overview"], ["video", "Video Overview"], ["mindmap", "Mind Map"], ["report", "Reports"],
-  ["flashcards", "Flashcards"], ["quiz", "Quiz"], ["infographic", "Infographic"], ["slides", "Slide Deck"], ["table", "Data Table"],
+  ["flashcards", "Flashcards"], ["quiz", "Quiz"], ["games", "Games"], ["infographic", "Infographic"], ["slides", "Slide Deck"], ["table", "Data Table"],
 ];
 const REPORT_KINDS = ["briefing", "study_guide", "blog_post", "summary", "faq", "timeline", "custom"];
 const KIND_TILE = (k) => (REPORT_KINDS.includes(k) ? "report" : k);
-const KIND_NAME = { podcast: "Audio Overview", video: "Video Overview", mindmap: "Mind Map", flashcards: "Flashcards", quiz: "Quiz",
+const KIND_NAME = { podcast: "Audio Overview", video: "Video Overview", mindmap: "Mind Map", flashcards: "Flashcards", quiz: "Quiz", games: "Games",
   infographic: "Infographic", slides: "Slide Deck", table: "Data Table", note: "Note", briefing: "Briefing doc", study_guide: "Study guide",
   blog_post: "Blog post", summary: "Summary", faq: "FAQ", timeline: "Timeline", custom: "Report" };
 
@@ -903,7 +904,7 @@ function noteText(n) {
   if (n.kind === "podcast") return d.lines.map((l) => `${(d.hosts || {})[l.speaker] || l.speaker}: ${l.text}`).join("\n\n");
   if (n.kind === "video") return d.scenes.map((s) => `${s.heading}\n${s.narration}`).join("\n\n");
   if (n.kind === "slides") return d.slides.map((s, i) => `${i + 1}. ${s.title}\n${[...s.bullets, ...s.left, ...s.right].map((b) => "- " + b).join("\n")}`).join("\n\n");
-  if (n.kind === "flashcards") return d.cards.map((c) => `${c.front} - ${c.back}`).join("\n");
+  if (n.kind === "flashcards" || n.kind === "games") return d.cards.map((c) => `${c.front} - ${c.back}`).join("\n");
   if (n.kind === "quiz") return d.questions.map((q, i) => `${i + 1}. ${q.q}\n${q.options.map((o, j) => `${j === q.answer ? "*" : "-"} ${o}`).join("\n")}`).join("\n\n");
   if (n.kind === "table") return [d.columns, ...d.rows].map((r) => r.join("\t")).join("\n");
   if (n.kind === "mindmap") { const out = []; const w = (nd, k) => { out.push("  ".repeat(k) + "- " + nd.title); (nd.children || []).forEach((c) => w(c, k + 1)); }; w(d, 0); return out.join("\n"); }
@@ -1103,6 +1104,114 @@ function textView(v, n, acts, editing) {
 }
 
 const VIEWS = {};
+
+// ---------------------------------------------------------------- 🎮 study games
+VIEWS.games = (v, n, data) => {
+  const cards = data.cards;
+  const best = (g) => lsGet(`nbBest-${n.id}-${g}`, null);
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const menu = () => {
+    v.innerHTML = "";
+    const wrap = el("div", "gameMenu");
+    wrap.innerHTML = `<h3>Pick a game</h3><p class="muted">${cards.length} terms from your sources</p>`;
+    const games = [
+      ["match", "🧩 Match-up", "Pair each term with its answer. Fastest time wins.", best("match") ? `Best: ${best("match")}s` : ""],
+      ["speed", "⚡ Speed round", "60 seconds. Answer as many as you can. Streaks count.", best("speed") !== null ? `Best: ${best("speed")} points` : ""],
+    ];
+    for (const [id, name, about, rec] of games) {
+      const b = el("button", "gameCard", `<b>${name}</b><span>${about}</span>${rec ? `<small>🏆 ${rec}</small>` : ""}`);
+      b.type = "button";
+      b.onclick = () => (id === "match" ? match() : speed());
+      wrap.appendChild(b);
+    }
+    v.appendChild(wrap);
+  };
+  const finish = (title, line, key, value, better) => {
+    const prev = best(key);
+    const record = prev === null || better(value, prev);
+    if (record) lsSet(`nbBest-${n.id}-${key}`, value);
+    v.innerHTML = "";
+    const box = el("div", "gameEnd", `<div class="big">${record ? "🏆" : "🎉"}</div><h3>${title}</h3><p>${line}</p>
+      ${record ? '<p class="rec">New best!</p>' : `<p class="muted">Best: ${prev}</p>`}`);
+    box.append(btn("primaryPill", "Play again", () => (key === "match" ? match() : speed())), btn("textBtn", "Other games", menu));
+    v.appendChild(box);
+  };
+  // 🧩 Match-up: 6 pairs per board, click a term then its answer
+  const match = () => {
+    const pick = shuffle(cards).slice(0, Math.min(6, cards.length));
+    const tiles = shuffle(pick.flatMap((c, i) => [{ t: c.front, id: i }, { t: c.back, id: i }]));
+    const start = Date.now();
+    let first = null, left = pick.length, misses = 0;
+    v.innerHTML = "";
+    const head = el("div", "gameHead", `<b>🧩 Match-up</b><span id="gTime">0s</span>`);
+    const grid = el("div", "matchGrid");
+    const timer = setInterval(() => { const t = v.querySelector("#gTime"); if (!t) return clearInterval(timer); t.textContent = Math.round((Date.now() - start) / 1000) + "s"; }, 500);
+    tiles.forEach((tile) => {
+      const b = el("button", "matchTile", esc(tile.t));
+      b.type = "button";
+      b.onclick = () => {
+        if (b.classList.contains("gone") || b === first) return;
+        if (!first) { first = b; b.classList.add("sel"); b.dataset.id = tile.id; return; }
+        if (+first.dataset.id === tile.id) {
+          [first, b].forEach((x) => { x.classList.remove("sel"); x.classList.add("good"); setTimeout(() => x.classList.add("gone"), 350); });
+          first = null;
+          if (--left === 0) {
+            clearInterval(timer);
+            const secs = Math.round((Date.now() - start) / 1000) + misses * 2;
+            setTimeout(() => finish("Board cleared!", `${secs}s (${misses} miss${misses === 1 ? "" : "es"}, +2s each)`, "match", secs, (a, b2) => a < b2), 500);
+          }
+        } else {
+          misses++;
+          [first, b].forEach((x) => { x.classList.add("bad"); setTimeout(() => x.classList.remove("bad", "sel"), 450); });
+          first = null;
+        }
+      };
+      grid.appendChild(b);
+    });
+    v.append(head, grid, btn("textBtn", "Quit", () => { clearInterval(timer); menu(); }));
+  };
+  // ⚡ Speed round: 60 seconds of quick multiple choice
+  const speed = () => {
+    let score = 0, streak = 0, best2 = 0, timeLeft = 60, q = null;
+    v.innerHTML = "";
+    const head = el("div", "gameHead", `<b>⚡ Speed round</b><span id="gScore">0 pts</span><span id="gClock" class="clock">60</span>`);
+    const bar = el("div", "speedBar", "<div></div>");
+    const ask = el("div", "speedQ");
+    const opts = el("div", "speedOpts");
+    const streakEl = el("div", "streak");
+    v.append(head, bar, ask, opts, streakEl);
+    const next = () => {
+      q = cards[Math.floor(Math.random() * cards.length)];
+      const wrong = shuffle(cards.filter((c) => c !== q)).slice(0, 3).map((c) => c.back);
+      ask.textContent = q.front;
+      opts.innerHTML = "";
+      shuffle([q.back, ...wrong]).forEach((o) => {
+        const b = el("button", "speedOpt", esc(o));
+        b.type = "button";
+        b.onclick = () => {
+          if (o === q.back) { streak++; best2 = Math.max(best2, streak); score += 1 + Math.floor(streak / 3); b.classList.add("good"); }
+          else { streak = 0; b.classList.add("bad"); opts.querySelectorAll("button").forEach((x) => { if (x.textContent === q.back) x.classList.add("good"); }); }
+          v.querySelector("#gScore").textContent = `${score} pts`;
+          streakEl.textContent = streak >= 3 ? `🔥 ${streak} in a row! (+${Math.floor(streak / 3)} bonus)` : "";
+          opts.querySelectorAll("button").forEach((x) => (x.disabled = true));
+          setTimeout(next, o === q.back ? 250 : 800);
+        };
+        opts.appendChild(b);
+      });
+    };
+    const clock = setInterval(() => {
+      const c = v.querySelector("#gClock");
+      if (!c) return clearInterval(clock);
+      timeLeft--;
+      c.textContent = timeLeft;
+      bar.firstChild.style.width = (timeLeft / 60) * 100 + "%";
+      if (timeLeft <= 10) c.classList.add("low");
+      if (timeLeft <= 0) { clearInterval(clock); finish("Time's up!", `${score} points · best streak ${best2}`, "speed", score, (a, b2) => a > b2); }
+    }, 1000);
+    next();
+  };
+  menu();
+};
 function saveProgress(key, val) {
   S.settings.progress = { ...(S.settings.progress || {}), [key]: val };
   api(`/api/nb/${S.nb.id}/settings`, { method: "PUT", json: { progress: { [key]: val } } }).catch(() => {});
