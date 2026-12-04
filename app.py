@@ -268,51 +268,105 @@ def chat():
 HUMANIZER_DIR = SAVE_DIR / "humanizer"
 
 
+def _hz_store(uid):
+    try:
+        data = json.loads((HUMANIZER_DIR / f"{uid}.json").read_text())
+    except Exception:  # noqa: BLE001
+        data = {}
+    if isinstance(data.get("samples"), list):  # older format: one list of samples
+        data["samples"] = {"casual": data["samples"], "formal": []}
+    data.setdefault("samples", {"casual": [], "formal": []})
+    return data
+
+
+def _hz_save(uid, data):
+    HUMANIZER_DIR.mkdir(parents=True, exist_ok=True)
+    (HUMANIZER_DIR / f"{uid}.json").write_text(json.dumps(data, indent=1))
+
+
+def _hz_command(t):
+    return any(r.match(t) for r in (humanizer.TRIGGER_RE, humanizer.SAMPLE_REG_RE, humanizer.RULE_RE,
+                                    humanizer.CORRECT_RE, humanizer.CONFIRM_RE, humanizer.FORCE_RE))
+
+
 def _my_writing(uid):
-    """Your own messages (and samples you gave) - what "sounds like you" is learned from."""
+    """Your own messages - what "sounds like you" is learned from."""
     out = []
     for c in memory.all_conversations(uid):
         for m in c.get("messages", []):
             t = m.get("message", "")
-            if m.get("role") == "User" and not humanizer.TRIGGER_RE.match(t) and not t.startswith("🔌"):
+            if m.get("role") == "User" and not t.startswith("🔌") and not _hz_command(t.strip()):
                 out.append(t)
-    try:
-        out += json.loads((HUMANIZER_DIR / f"{uid}.json").read_text()).get("samples", [])
-    except Exception:  # noqa: BLE001
-        pass
     return out[-400:]
 
 
+def _hz_run(text, context, reg, reason, store):
+    profs = humanizer.profiles(_my_writing(g.uid), store["samples"])
+    gen = getattr(brain.neural, "chat", None)
+    out, steps = humanizer.humanize(text[:6000], profs[reg], gen=gen)
+    store["last"] = {"text": text[:6000], "context": context[:200], "register": reg, "time": time.time()}
+    _hz_save(g.uid, store)
+    trail = " → ".join(f"{s}%" for _, s in steps)
+    label = "👔 Formal you" if reg == "formal" else "💬 Chat you"
+    seen = profs[reg]["n"]
+    tip = "" if seen >= (3 if reg == "formal" else 25) else (
+        "\n\n_Tip: say \"here's how i write formally:\" and paste an email or essay you wrote, so formal-you sounds more like you._"
+        if reg == "formal" else "\n\n_The more you chat, the more this sounds like you._")
+    other = "casual" if reg == "formal" else "formal"
+    return (f"✍️ **{label}** · sounds {steps[-1][1]}% like you ({trail})\n_I picked {reg} because {reason}._\n\n{out}{tip}"), \
+        {"agent": "humanizer", "source": "humanizer", "ask": {
+            "header": "Humanizer", "question": f"Was {reg} right for this?", "other": False, "options": [
+                {"label": f"Make it {other} instead", "description": f"Redo it and remember this kind of thing is {other}",
+                 "send": f"make it {other}"},
+                {"label": f"{reg.title()} is right", "description": "I'll remember for next time", "send": f"{reg} is right"}]}}
+
+
 def humanize_reply(message, agent):
-    m = humanizer.SAMPLE_RE.match(message.strip())
-    if m:  # "here's how i write: ..." -> keep it as a writing sample
-        HUMANIZER_DIR.mkdir(parents=True, exist_ok=True)
-        path = HUMANIZER_DIR / f"{g.uid}.json"
-        try:
-            data = json.loads(path.read_text())
-        except Exception:  # noqa: BLE001
-            data = {"samples": []}
-        data["samples"] = (data["samples"] + [m.group("text").strip()[:4000]])[-50:]
-        path.write_text(json.dumps(data, indent=1))
-        return ("✍️ Got it, I'll use that to learn how you write. The more you give me (or just chat), the more "
-                "it'll sound like you."), {"agent": "humanizer", "source": "humanizer"}
-    m = humanizer.TRIGGER_RE.match(message.strip())
-    text = m.group("text").strip() if m else (message.strip() if agent == "humanizer" else None)
+    msg = message.strip()
+    store = _hz_store(g.uid)
+    hz = {"agent": "humanizer", "source": "humanizer"}
+    m = humanizer.SAMPLE_REG_RE.match(msg)
+    if m:  # "here's how i write formally: ..." -> a writing sample
+        text = m.group("text").strip()[:4000]
+        reg = (m.group("reg") or "").lower()
+        reg = "formal" if reg.startswith("formal") else "casual" if reg else ("formal" if humanizer.looks_formal(text) else "casual")
+        store["samples"][reg] = (store["samples"][reg] + [text])[-50:]
+        _hz_save(g.uid, store)
+        return (f"✍️ Got it, saved as how you write **{reg}ly**. "
+                f"{len(store['samples'][reg])} {reg} sample{'s' if len(store['samples'][reg]) != 1 else ''} so far."), hz
+    m = humanizer.CONFIRM_RE.match(msg)
+    if m and store.get("last"):
+        reg = m.group("reg").lower()
+        humanizer.learn_words(store, f"{store['last']['context']} {store['last']['text']}", reg, 1)
+        _hz_save(g.uid, store)
+        return f"👍 Noted. I'll keep using {reg} for things like that.", hz
+    m = humanizer.CORRECT_RE.match(msg)
+    last = store.get("last")
+    if m and last and time.time() - last.get("time", 0) < 3600 and (agent == "humanizer" or len(msg) < 40):
+        r = m.group("reg").lower()
+        reg = "formal" if r in ("formal", "professional") else "casual"
+        humanizer.learn_words(store, f"{last['context']} {last['text']}", reg, 2)  # learn from the correction
+        return _hz_run(last["text"], last["context"], reg, "you told me to", store)
+    m = humanizer.RULE_RE.match(msg)
+    if m and "?" not in msg and not re.match(r"^(what|how|why|is|are|does|do|can)\b", msg, re.I):
+        reg, words = humanizer.learn_rule(store, m.group("what"), m.group("reg"))
+        if words:
+            _hz_save(g.uid, store)
+            return (f"✍️ Got it: **{m.group('what').strip()}** = {'👔 formal' if reg == 'formal' else '💬 casual'}. "
+                    "I'll use that whenever I humanize something like it."), hz
+    m = humanizer.FORCE_RE.match(msg)
+    if m:
+        reg = "formal" if m.group("reg").lower().startswith("formal") else "casual"
+        return _hz_run(m.group("text").strip(), "", reg, "you asked for it", store)
+    m = humanizer.TRIGGER_RE.match(msg)
+    text = m.group("text").strip() if m else (msg if agent == "humanizer" else None)
     if not text:
         return None
     if len(text) < 15:
-        return ("✍️ Paste the text you want to sound like you, like: humanize this: <your text>"), \
-            {"agent": "humanizer", "source": "humanizer"}
-    samples = _my_writing(g.uid)
-    prof = humanizer.profile(samples) if len(samples) >= 5 else humanizer.DEFAULT
-    gen = getattr(brain.neural, "chat", None)
-    out, steps = humanizer.humanize(text[:6000], prof, gen=gen)
-    trail = " → ".join(f"{s}%" for _, s in steps)
-    note = "" if len(samples) >= 25 else (f"\n\n_I've only seen {len(samples)} of your messages so far. Chat more, or "
-                                          "say \"here's how i write: ...\" and paste something you wrote, and it'll get closer._")
-    rounds = len(steps) - 1
-    return (f"✍️ **Sounds {steps[-1][1]}% like you** ({trail}{f', {rounds} round' + ('s' if rounds != 1 else '') if rounds else ''})\n\n"
-            f"{out}{note}"), {"agent": "humanizer", "source": "humanizer"}
+        return "✍️ Paste the text you want to sound like you, like: humanize this: <your text>", hz
+    context = msg[:msg.find(text)] if m else ""
+    reg, reason = humanizer.pick_register(text, context, store)
+    return _hz_run(text, context, reg, reason, store)
 
 
 def slides_reply(topic, message):

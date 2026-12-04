@@ -144,6 +144,12 @@ then rewrites round after round, scoring each version (0-100% "sounds like you")
 get closer. With the Smart model on, it also tries its own rewrites using your messages as examples. It never
 adds typos. Say "here's how i write: <something you wrote>" to give it more examples.
 
+It keeps two styles, **👔 formal you** and **💬 chat you**, and picks one from context (who it's for, "Dear...",
+"email to my teacher", "lol"...). Teach it as you talk: "emails to my teacher are formal", "texts to my friends
+are casual". Every result asks "Was formal right?": tap **Make it casual instead** (redoes it and remembers) or
+**Formal is right**. Force one with "humanize formal: ..." / "humanize casual: ...", and give formal examples with
+"here's how i write formally: <an email or essay>".
+
 ## ⚡ Focus mode (ADHD-friendly)
 
 Settings (or ＋ → style) → **⚡ Focus mode**. Answers lead with the answer, "first/then/finally" becomes
