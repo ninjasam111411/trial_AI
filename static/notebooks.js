@@ -717,12 +717,14 @@ async function loadSuggestions() {
     for (const q of questions) $("suggest").appendChild(btn("chip", esc(q), () => send(q)));
   } catch (_) { /* optional */ }
 }
+const MODES = { facts: "📚 Facts · from your sources", opinion: "💭 Opinion", talk: "💬 Talking · no facts" };
 function messageEl(m) {
   const d = el("div", `msg ${m.role}`);
   if (m.role === "user") {
     d.appendChild(el("div", "bubble")).textContent = m.content;
     return d;
   }
+  if (m.mode && MODES[m.mode]) d.appendChild(el("div", `modeChip ${m.mode}`, MODES[m.mode]));
   const body = el("div", "md", md(m.content));
   d.appendChild(body);
   wireCites(body, m.cites || []);
@@ -767,9 +769,11 @@ async function send(text) {
   $("messages").appendChild(bubble);
   const scroll = () => ($("messages").scrollTop = $("messages").scrollHeight);
   scroll();
-  let reply = "", cites = [], failed = null;
+  let reply = "", cites = [], failed = null, mode = null;
   try {
-    const r = await fetch(`/api/nb/${S.nb.id}/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text }) });
+    const pick = lsGet("nbMode", "auto");
+    const r = await fetch(`/api/nb/${S.nb.id}/chat`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, mode: pick === "auto" ? null : pick }) });
     if (!r.ok) { let e = {}; try { e = await r.json(); } catch (_) {} throw new Error(e.error || "Something went wrong."); }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -785,6 +789,7 @@ async function send(text) {
         if (!block.startsWith("data:")) continue;
         const ev = JSON.parse(block.slice(5));
         if (ev.cites) cites = ev.cites;
+        if (ev.mode) { mode = ev.mode; bubble.dataset.mode = mode; }
         if (ev.t) { reply += ev.t; inner.innerHTML = md(reply); scroll(); }
         if (ev.error) failed = ev.error;
       }
@@ -797,7 +802,8 @@ async function send(text) {
     S.messages.pop();
   } else {
     const used = new Set([...reply.matchAll(/\[(\d+)\]/g)].map((x) => Number(x[1])));
-    const m = { role: "assistant", content: reply.trim(), cites: cites.filter((c) => used.has(c.n)) };
+    if (mode === "talk") reply = reply.replace(/\s*\[\d+\]/g, "");
+    const m = { role: "assistant", content: reply.trim(), cites: mode === "talk" ? [] : cites.filter((c) => used.has(c.n)), mode };
     S.messages.push(m);
     bubble.replaceWith(messageEl(m));
     if (failed) toast(failed, true);
@@ -1810,6 +1816,15 @@ async function renderSide() {
   renameNotebook = async (nb) => { await _rename(nb); renderSide(); };
 }
 $("sideNew").onclick = () => newNotebook();
+// 📚 Facts / 💭 Opinion / 💬 Talk switch (Auto picks for each message)
+function setMode(m) {
+  lsSet("nbMode", m);
+  document.querySelectorAll("#modeBar button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  $("input").placeholder = { auto: "Ask, chat, or ask for an opinion...", facts: "Ask about your sources...",
+    opinion: "Ask for an opinion, essay or argument...", talk: "Just chat (no facts)..." }[m];
+}
+document.querySelectorAll("#modeBar button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+setMode(lsGet("nbMode", "auto"));
 $("sideSearch").oninput = () => renderSide();
 hydrate($("nbSide"));
 renderSide();

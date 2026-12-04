@@ -117,6 +117,11 @@ branch. Copies made with `git clone` skip this (use `git pull`).
 chat with citations in the middle, Studio (audio, video, mind map, flashcards, quiz, slides...) on the right.
 It uses Ollama if it's installed, otherwise Neural's own Smart model (Settings → Smart model).
 
+**Three ways it answers** (Auto picks for each message, or choose above the chat box):
+📚 **Facts**: only from your ticked sources, with citations ("your sources don't cover that" otherwise).
+💭 **Opinion**: opinions, essays, arguments and reviews, labeled as opinion; any facts in them come from your sources.
+💬 **Talk**: normal chatting ("hi", "thanks", "make that simpler"), but it never states new facts.
+
 **Add sources → Google Drive** works two ways, with no Google sign-in setup:
 - Paste a Google Docs, Sheets, Slides or Drive file link (the file must be shared as "Anyone with the link").
 - Pick files from your Google Drive folder if **Google Drive for desktop** is installed. PDFs, Word files and
