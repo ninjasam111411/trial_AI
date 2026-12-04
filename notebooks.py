@@ -443,7 +443,36 @@ def num_ctx():
 
 def context_budget():
     """Roughly how many characters of sources fit in the model's window, leaving room for the answer."""
+    if use_local():
+        return 9000  # the small built-in model reads less at once (and stays fast on a laptop)
     return int(num_ctx() * 2.2)
+
+
+# ---- Without Ollama: use Neural's own smart base model ----------------------
+_local_check = {"at": 0.0, "local": False}
+
+
+def local_llm():
+    """Neural's built-in model (the Smart model in Settings), if it's on: fn(messages, temperature, max_tokens)."""
+    fn = CFG.get("local_llm")
+    return fn() if callable(fn) else None
+
+
+def use_local():
+    """True when Ollama isn't running but Neural's own smart model is."""
+    if time.time() - _local_check["at"] > 20:
+        _local_check.update(at=time.time(), local=not installed_models() and local_llm() is not None)
+    return _local_check["local"]
+
+
+def _local_answer(messages, temperature, as_json=False):
+    gen = local_llm()
+    if gen is None:
+        raise ModelError(OLLAMA_HELP)
+    if as_json:
+        messages = messages[:-1] + [dict(messages[-1], content=messages[-1]["content"] +
+                                         "\n\nReply with only valid JSON, nothing else.")]
+    return strip_think(gen(messages, temperature=temperature, max_tokens=900 if as_json else 600))
 
 
 def _prep(model, messages):
@@ -453,8 +482,8 @@ def _prep(model, messages):
     return messages
 
 
-OLLAMA_HELP = ("Can't reach Ollama, the free app that runs the AI for Notebooks. Install it from ollama.com, open it, "
-               "then run 'ollama pull qwen3:8b' in Terminal once.")
+OLLAMA_HELP = ("Notebooks needs a smart model. Easiest: open Settings → Smart model in Neural and download Smart "
+               "(no admin needed). Or install Ollama from ollama.com and run 'ollama pull qwen3:8b' once.")
 
 
 class ModelError(Exception):
@@ -462,6 +491,11 @@ class ModelError(Exception):
 
 
 def stream(messages, model=None, temperature=0.3, epoch0=None):
+    if use_local():
+        text = _local_answer(messages, temperature)
+        for i in range(0, len(text), 24):  # hand it out in small pieces, like streaming
+            yield text[i:i + 24]
+        return
     model = model or pick_model()
     body = {"model": model, "messages": _prep(model, messages), "stream": True,
             "options": {"temperature": temperature, "num_ctx": num_ctx()}}
@@ -494,6 +528,9 @@ def stream(messages, model=None, temperature=0.3, epoch0=None):
 
 
 def ask(messages, model=None, temperature=0.3, as_json=False):
+    if use_local():
+        text = _local_answer(messages, temperature, as_json)
+        return extract_json(text) if as_json else text
     model = model or pick_model()
     body = {"model": model, "messages": _prep(model, messages), "stream": False,
             "options": {"temperature": temperature, "num_ctx": num_ctx()}}
@@ -1190,6 +1227,11 @@ def page():
 @bp.get("/api/nb/status")
 def api_status():
     installed = installed_models()
+    if not installed and local_llm() is not None:  # running on Neural's own smart model
+        return jsonify(ollama=True, local=True, model="Neural Smart model", model_installed=True, embed_model=None,
+                       suggested_model=GOOD_MODELS[0], studio=STUDIO, reports={k: v[0] for k, v in REPORTS.items()},
+                       audio_formats={k: v[0] for k, v in AUDIO_FORMATS.items()},
+                       infographic_styles=INFOGRAPHIC_STYLES, version=config.VERSION)
     model = pick_model(installed)
     return jsonify(ollama=bool(installed), model=model, model_installed=_has(installed, model),
                    embed_model=embed_model(installed), suggested_model=GOOD_MODELS[0],

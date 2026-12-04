@@ -168,6 +168,23 @@ class BaseModel:
                      "bits": bits, "layers": cfg.num_hidden_layers, "dim": cfg.hidden_size,
                      "context": min(cfg.max_position_embeddings, 8192), "vocab": cfg.vocab_size}
 
+    def chat(self, messages, temperature=0.3, max_tokens=600):
+        """Answer a full list of chat messages (used by Notebooks when Ollama isn't installed)."""
+        prompt = self.tokenizer.apply_chat_template(list(messages), tokenize=False, add_generation_prompt=True)
+        enc = self.tokenizer(prompt, return_tensors="pt")
+        limit = self.info["context"] - max_tokens - 16
+        if enc["input_ids"].shape[1] > limit:  # too long: keep the start (instructions) and the end (question)
+            ids = enc["input_ids"][0]
+            keep = limit // 2
+            ids = self.torch.cat([ids[:keep], ids[-(limit - keep):]]).unsqueeze(0)
+            enc = {"input_ids": ids, "attention_mask": self.torch.ones_like(ids)}
+        enc = {k: v.to(self.device) for k, v in enc.items()}
+        with self.torch.inference_mode():
+            out = self.model.generate(**enc, max_new_tokens=max_tokens, do_sample=temperature > 0,
+                                      temperature=max(temperature, 0.05), top_p=0.9, repetition_penalty=1.1,
+                                      pad_token_id=self.tokenizer.eos_token_id)
+        return self.tokenizer.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+
     def generate(self, message, history=(), max_tokens=220, temperature=0.6):
         import focus
         msgs = [{"role": "system", "content": focus.SYSTEM if getattr(self, "focus", False) else SYSTEM}]

@@ -235,12 +235,17 @@ async function loadStatus() {
   if (!S.status || !S.status.ollama) {
     pill.textContent = "AI offline";
     pill.className = "pill warn";
-    tip.innerHTML = "Notebooks needs <b>Ollama</b>, the free app that runs the AI on your computer. Get it from <b>ollama.com</b>, open it, then run <code>ollama pull qwen3:8b</code> in Terminal once. Then reload this page.";
+    tip.innerHTML = "Notebooks needs a smart model. Easiest: in Neural, open <b>Settings → Smart model</b> and click <b>Download &amp; use</b> on Smart (no admin needed), then reload this page. Or install <b>Ollama</b> from ollama.com and run <code>ollama pull qwen3:8b</code> once.";
     tip.hidden = false;
     return;
   }
   pill.textContent = S.status.model + (S.status.embed_model ? " · smart search" : "");
   pill.className = "pill" + (S.status.model_installed ? "" : " warn");
+  if (S.status.local) {  // running on Neural's own Smart model, no Ollama
+    tip.innerHTML = "Running on Neural's own Smart model. For longer sources and better Studio results, pick <b>Smartest</b> in Settings → Smart model, or install Ollama.";
+    tip.hidden = false;
+    return;
+  }
   const tips = [];
   if (!S.status.model_installed) tips.push(`The model <b>${esc(S.status.model)}</b> isn't installed. Run <code>ollama pull ${esc(S.status.model)}</code>.`);
   else if (!/qwen|llama3\.1|gemma3:12|nemo|14b/i.test(S.status.model))

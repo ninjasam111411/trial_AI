@@ -54,8 +54,12 @@ AGENT_IDS = {a["id"] for a in AGENTS}
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # biggest attachment
 if notebooks:
     try:
-        notebooks.init(app, {"ollama_url": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")},
-                       owner=lambda: getattr(g, "uid", ""))
+        def _local_llm():
+            """Neural's own Smart model (Settings → Smart model), so Notebooks works without Ollama."""
+            m = getattr(brain, "neural", None)
+            return m.chat if hasattr(m, "chat") else None
+        notebooks.init(app, {"ollama_url": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
+                             "local_llm": _local_llm}, owner=lambda: getattr(g, "uid", ""))
     except Exception as _nb_error:  # noqa: BLE001
         print(f"  Notebooks is off: {_nb_error}")
 COOKIE = "neural_uid"
