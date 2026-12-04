@@ -21,6 +21,16 @@ downloaded model. It comes with a chat app that runs in your browser and
 - 👍 / 👎 on every answer, and you can **teach it** the right answer
 - One-click **Retrain**, and model sizes from 5 million to 1.3 billion parameters
 
+## 📓 Notebooks (NotebookLM-style)
+
+Click **Notebooks** in the sidebar (or go to `/notebooks`). It's a free, private take on NotebookLM, with three panels: **Sources**, **Chat** and **Studio**.
+
+- **Sources:** upload PDF, Word, EPUB, text or Markdown files, add websites or pasted text, or use **Discover** to search the web. There's no limit on how many. Each source gets a summary guide, and the checkboxes pick which sources answers use.
+- **Chat with citations:** answers come only from your ticked sources. Click a citation number to see the exact passage. You can set the chat's style and answer length.
+- **Studio:** Audio Overview (Deep Dive, Brief, Critique or Debate, plus **Join** to ask the hosts a question), Video Overview, an interactive Mind Map, Reports (or write your own), Flashcards and Quiz (progress is saved), Infographic (10 styles), Slide Deck (revise slides, download as PowerPoint or PDF) and Data Table (CSV).
+- **Needs Ollama** (free): Notebooks uses a bigger AI than Neural's own small model. Install it from [ollama.com](https://ollama.com), open it, then run `ollama pull qwen3:8b` once (about 5 GB). Optionally, run `ollama pull nomic-embed-text` for smarter search. Neural's own model and chat are unchanged.
+- Each browser only sees its own notebooks. They're stored in `saved/notebooks.db`. Audio and video use your computer's built-in voices.
+
 ## Agents, files, voice
 
 - **🫧 Agents:** Neural is the main agent. For each question it asks a team of

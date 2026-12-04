@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebooks - Neural</title>
+<link rel="stylesheet" href="/static/notebooks.css">
+</head>
+<body>
+<header id="top">
+  <button id="homeBtn" class="logo" type="button" title="All notebooks"><span class="logoMark"></span></button>
+  <a href="/" class="backChat" title="Back to Neural chat">Neural</a>
+  <span id="nbTitle" class="nbTitle" contenteditable="true" spellcheck="false" hidden></span>
+  <span class="grow"></span>
+  <span id="modelPill" class="pill" title="The AI model Notebooks is using"></span>
+  <button id="exportBtn" class="pillBtn" type="button" hidden><i data-i="download"></i>Export</button>
+  <button id="nbMenuBtn" class="iconBtn" type="button" title="More" hidden><i data-i="more"></i></button>
+</header>
+<div id="tip" hidden></div>
+
+<!-- Home: all notebooks -->
+<section id="home">
+  <div class="homeInner">
+    <h1 class="welcome">Welcome to Notebooks</h1>
+    <div class="homeBar">
+      <button id="createBtn" class="primaryPill" type="button"><i data-i="plus"></i>Create new</button>
+      <span class="grow"></span>
+      <input id="homeSearch" class="searchBox" placeholder="Search notebooks">
+      <div class="seg"><button id="viewGrid" type="button" class="on" title="Grid"><i data-i="grid"></i></button><button id="viewList" type="button" title="List"><i data-i="list"></i></button></div>
+    </div>
+    <h2 class="homeH">Recent notebooks</h2>
+    <div id="nbGrid" class="grid"></div>
+  </div>
+</section>
+
+<!-- One notebook -->
+<section id="nbView" hidden>
+  <!-- Sources panel -->
+  <div id="sourcesPane" class="panel">
+    <div class="panelHead">
+      <button class="iconBtn backBtn" id="srcBack" type="button" title="Back to sources" hidden><i data-i="back"></i></button>
+      <h2 id="srcHeadTitle">Sources</h2>
+      <span class="grow"></span>
+      <button class="iconBtn collapse" data-pane="sourcesPane" type="button" title="Collapse"><i data-i="panelLeft"></i></button>
+    </div>
+    <div id="srcMain" class="panelBody">
+      <div class="srcBtns">
+        <button id="addSrcBtn" class="outlinePill" type="button"><i data-i="plus"></i>Add</button>
+        <button id="discoverBtn" class="outlinePill" type="button"><i data-i="spark"></i>Discover</button>
+      </div>
+      <label id="selectAllRow" class="selectAll"><span>Select all sources</span><input id="selectAll" type="checkbox" checked></label>
+      <div id="srcList" class="srcList"></div>
+    </div>
+    <div id="srcView" class="panelBody" hidden></div>
+    <div class="rail"><button class="iconBtn" data-expand="sourcesPane" type="button" title="Sources"><i data-i="file"></i></button>
+      <button class="iconBtn" id="railAdd" type="button" title="Add source"><i data-i="plus"></i></button></div>
+  </div>
+
+  <!-- Chat panel -->
+  <div id="chatPane" class="panel">
+    <div class="panelHead">
+      <h2>Chat</h2>
+      <span class="grow"></span>
+      <button id="chatSettingsBtn" class="iconBtn" type="button" title="Configure chat"><i data-i="tune"></i></button>
+      <button id="chatMenuBtn" class="iconBtn" type="button" title="More"><i data-i="more"></i></button>
+    </div>
+    <div id="messages" class="panelBody"></div>
+    <div class="composerWrap">
+      <div id="suggest"></div>
+      <form id="composer">
+        <textarea id="input" rows="1" placeholder="Start typing..."></textarea>
+        <span id="srcBadge" class="srcBadge"></span>
+        <button id="sendBtn" class="sendBtn" type="submit" title="Send"><i data-i="send"></i></button>
+      </form>
+      <div class="disclaimer">Answers come only from your ticked sources, and can still be wrong. Check the citations.</div>
+    </div>
+  </div>
+
+  <!-- Studio panel -->
+  <div id="studioPane" class="panel">
+    <div class="panelHead">
+      <button class="iconBtn backBtn" id="studioBack" type="button" title="Back to Studio" hidden><i data-i="back"></i></button>
+      <h2 id="studioHeadTitle">Studio</h2>
+      <span class="grow"></span>
+      <div id="studioActions" class="headActions"></div>
+      <button class="iconBtn collapse" data-pane="studioPane" type="button" title="Collapse"><i data-i="panelRight"></i></button>
+    </div>
+    <div id="studioMain" class="panelBody">
+      <div id="tiles" class="tiles"></div>
+      <div class="divider"></div>
+      <div id="outList" class="outList"></div>
+    </div>
+    <div id="studioView" class="panelBody" hidden></div>
+    <div id="player" hidden></div>
+    <div class="studioFoot" id="studioFoot"><button id="addNoteBtn" class="darkPill" type="button"><i data-i="note"></i>Add note</button></div>
+    <div class="rail"><button class="iconBtn" data-expand="studioPane" type="button" title="Studio"><i data-i="spark"></i></button></div>
+  </div>
+</section>
+
+<!-- dialog -->
+<div id="dialog" class="modal" hidden>
+  <div class="modalBox" id="dlgBox">
+    <div class="modalHead"><h2 id="dlgTitle"></h2><span class="grow"></span><button id="dlgX" class="iconBtn" type="button"><i data-i="close"></i></button></div>
+    <div id="dlgBody"></div>
+    <div class="modalBtns" id="dlgBtns">
+      <button id="dlgCancel" class="textBtn" type="button">Cancel</button>
+      <button id="dlgOk" class="primaryPill" type="button">OK</button>
+    </div>
+  </div>
+</div>
+<div id="menu" hidden></div>
+<div id="toast" hidden></div>
+<div id="dropHint">Drop files to add them as sources</div>
+
+<script src="/static/notebooks.js"></script>
+</body>
+</html>

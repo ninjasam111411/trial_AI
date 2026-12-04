@@ -35,6 +35,11 @@ import research
 import screen
 import slides
 import updater
+try:  # Notebooks (NotebookLM-style research, runs on Ollama); Neural still works if it can't load
+    import notebooks
+except Exception as _nb_error:  # noqa: BLE001
+    notebooks = None
+    print(f"  Notebooks is off: {_nb_error}")
 from agents import AGENTS
 from brain import FORGET_RE, Brain
 from config import BASE_DIR, MODEL_FILE, PRETRAIN_DIR, SAVE_DIR, TRAIN_INFO_FILE
@@ -47,6 +52,12 @@ ADMIN_KEY = os.environ.get("NEURAL_ADMIN_KEY", "")
 
 AGENT_IDS = {a["id"] for a in AGENTS}
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024  # biggest attachment
+if notebooks:
+    try:
+        notebooks.init(app, {"ollama_url": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")},
+                       owner=lambda: getattr(g, "uid", ""))
+    except Exception as _nb_error:  # noqa: BLE001
+        print(f"  Notebooks is off: {_nb_error}")
 COOKIE = "neural_uid"
 UID_RE = re.compile(r"^[a-f0-9]{32}$")
 

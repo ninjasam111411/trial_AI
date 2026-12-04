@@ -6,7 +6,7 @@ if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv
 fi
 # Install anything missing (also fixes a .venv that was made without packages).
-if ! .venv/bin/python -c "import flask, torch, tokenizers, spellchecker" >/dev/null 2>&1; then
+if ! .venv/bin/python -c "import flask, torch, tokenizers, spellchecker, requests, pptx" >/dev/null 2>&1; then
   echo "Installing what Neural needs (this can take a few minutes)..."
   .venv/bin/python -m pip install --upgrade pip
   .venv/bin/python -m pip install -r requirements.txt
