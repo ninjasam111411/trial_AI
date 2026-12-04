@@ -135,6 +135,15 @@ Tell Neural what's happening in class and give it your notes (📓 **Classes** i
 file and say "these are my science notes". Then ask "what are we doing in history?" or "when is the
 math test?". Notes stay with your browser, like your chats.
 
+## ⌨️ Live typing, 🗣️ voice mode, 📱 phone
+
+- **Live typing:** with the Smart model on, answers appear word by word while they're written.
+- **Voice mode:** the 🗣️ button next to the mic. Talk hands-free; Neural answers out loud, then listens again.
+  Tap the orb to interrupt, **End voice mode** to stop.
+- **Phone:** Settings → **📱 Use on your phone** → Turn on. Scan the code (or type the address) on your phone on the same
+  Wi-Fi and enter the PIN once. Your phone sees the same chats, notes and notebooks. Over Wi-Fi it can't change
+  training, updates or settings, control the screen, or use apps. Turn it off any time.
+
 ## 📸 Photos of notes + 📅 Planner
 
 - **Photos:** attach a photo or screenshot of notes, a worksheet or a whiteboard (in chat, Classes or Notebooks) and

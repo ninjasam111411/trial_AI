@@ -14,6 +14,7 @@ import os
 import platform
 import re
 import sys
+import threading
 import urllib.request
 from pathlib import Path
 
@@ -115,6 +116,27 @@ def download(model_id):
 
 
 # ---- running it ----------------------------------------------------------
+STREAM = threading.local()  # STREAM.cb = fn(text) to get words as they're written (live typing)
+
+
+class _Streamer:
+    """Hands each new piece of text to a callback while the model is writing."""
+
+    def __init__(self, tokenizer, cb, skip):
+        self.tok, self.cb, self.skip, self.ids, self.sent = tokenizer, cb, skip, [], ""
+
+    def put(self, value):
+        if self.skip:  # the first call is the prompt
+            self.skip = False
+            return
+        self.ids += value.reshape(-1).tolist()
+        text = self.tok.decode(self.ids, skip_special_tokens=True)
+        if len(text) > len(self.sent) and not text.endswith("\ufffd"):
+            self.cb(text[len(self.sent):])
+            self.sent = text
+
+    def end(self):
+        pass
 def _quant_engine(torch):
     engines = torch.backends.quantized.supported_engines
     arm = platform.machine().lower() in ("arm64", "aarch64")
@@ -201,10 +223,12 @@ class BaseModel:
         msgs.append({"role": "user", "content": message})
         prompt = self.tokenizer.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
         enc = self.tokenizer(prompt, return_tensors="pt").to(self.device)
+        cb = getattr(STREAM, "cb", None)
+        streamer = _Streamer(self.tokenizer, cb, True) if cb else None
         with self.torch.inference_mode():
             out = self.model.generate(**enc, max_new_tokens=max_tokens, do_sample=True,
                                       temperature=temperature, top_p=0.9, repetition_penalty=1.1,
-                                      pad_token_id=self.tokenizer.eos_token_id)
+                                      pad_token_id=self.tokenizer.eos_token_id, streamer=streamer)
         text = self.tokenizer.decode(out[0][enc["input_ids"].shape[1]:], skip_special_tokens=True)
         return text.strip()
 

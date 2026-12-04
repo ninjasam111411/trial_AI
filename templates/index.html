@@ -98,6 +98,7 @@
           <button type="button" id="target" class="target-pill" title="Choose which agent answers">🧠 Neural · picks the best agent ▾</button>
           <textarea id="input" rows="1" maxlength="4000" placeholder="Message Neural..." autofocus></textarea>
         </div>
+        <button type="button" id="voice-btn" class="round-btn" title="Voice mode: talk hands-free and Neural talks back" aria-label="Voice mode">🗣️</button>
         <button type="button" id="mic-btn" class="round-btn" title="Talk instead of typing" aria-label="Talk">🎤</button>
         <canvas id="mic-orb" class="mic-orb" hidden title="Listening... click to stop"></canvas>
         <button id="send" type="submit" aria-label="Send">➤</button>
@@ -148,6 +149,22 @@
       <div class="settings-row">
         <span><b>Appearance</b><br><span class="muted small">Switch between dark and light.</span></span>
         <button id="theme" class="ghost" type="button">Light mode</button>
+      </div>
+      <div class="settings-row phone-row">
+        <span><b>📱 Use on your phone</b><br><span class="muted small">Open Neural on your phone on the same Wi-Fi. A PIN keeps
+          others out. Your phone sees the same chats, notes and notebooks.</span></span>
+        <button id="phone-toggle" class="ghost" type="button">Turn on</button>
+      </div>
+      <div id="phone-box" class="phone-box" hidden>
+        <div id="phone-qr" class="phone-qr"></div>
+        <div>
+          <div class="small muted">On your phone, scan the code or open:</div>
+          <b id="phone-url" class="phone-url"></b>
+          <div class="small muted" style="margin-top:8px">Then type this PIN:</div>
+          <b id="phone-pin" class="phone-pin"></b>
+          <div class="small muted" style="margin-top:8px">Tip: in Safari, tap Share → Add to Home Screen to use it like an app.
+            If your Mac asks to allow incoming connections for Python, click Allow.</div>
+        </div>
       </div>
       <div class="settings-row">
         <span><b>Your chats</b><br><span class="muted small">Download every chat from this browser as a file.</span></span>
@@ -339,6 +356,13 @@
       <canvas id="agent-graph" class="agent-graph"></canvas>
       <div id="agent-info" class="agent-info"></div>
     </div>
+  </div>
+
+  <div id="voice-mode" class="voice-mode" hidden>
+    <canvas id="voice-orb" class="voice-orb" title="Tap to interrupt"></canvas>
+    <div id="voice-state" class="voice-state">Listening...</div>
+    <div id="voice-heard" class="voice-heard"></div>
+    <button id="voice-end" class="voice-end" type="button">End voice mode</button>
   </div>
 
   <div id="classes-modal" class="modal" hidden>
