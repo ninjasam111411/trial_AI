@@ -569,8 +569,36 @@ function showTyping(firstLabel) {
 }
 
 // ---------- sending ----------
+// Live typing: the answer streams in word by word while the Smart model writes it.
+async function streamChat(body, onToken) {
+  const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ ...body, stream: true }) });
+  if (!r.ok || !r.body) throw new Error("Could not reach Neural. Is it running?");
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (!block.startsWith("data:")) continue;
+      const ev = JSON.parse(block.slice(5));
+      if (ev.t) onToken(ev.t);
+      if (ev.final) {
+        if (ev.code >= 400 || ev.final.error) throw new Error(ev.final.error || "Something went wrong.");
+        return ev.final;
+      }
+    }
+  }
+  throw new Error("The answer got cut off. Try again.");
+}
+
+let lastAnswer = "";
 async function sendMessage(text) {
   if (busy || !text.trim()) return;
+  lastAnswer = "";
   busy = true;
   send.disabled = true;
   $("#empty").hidden = true;
@@ -583,20 +611,25 @@ async function sendMessage(text) {
   const started = Date.now();
 
   try {
-    const data = await api("/api/chat", {
-      method: "POST",
-      body: JSON.stringify({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
+    let live = null, liveText = "";
+    const data = await streamChat({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
                              research: researchNext ? "force" : store.get("neural-research") !== "off",
-                             style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" }),
-    });
-    await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
+                             style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" },
+      (t) => {  // words arriving: show them under the thinking orb
+        if (!live) { live = el("div", "live-text"); typing.append(live); }
+        liveText += t;
+        live.textContent = liveText;
+        scrollDown();
+      });
+    if (!liveText) await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
     typing.stop();
     addReadAs(userMsg, data.corrected);
-    addBot(data.answer, data.source, data.id, text, null, true,
+    addBot(data.answer, data.source, data.id, text, null, !liveText,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
              route: data.route, quiz: data.quiz, cards: data.cards, ask: data.ask, slides: data.slides,
              action: data.action, image: data.image });
     pulseAgents(data.agent, data.consulted);
+    lastAnswer = data.answer;
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
     if (wasResearch) setResearch(false);
     if (!currentId) { currentId = data.conversation_id; }
@@ -2120,3 +2153,103 @@ async function checkReminders() {
 }
 setInterval(checkReminders, 30 * 60 * 1000);
 setTimeout(checkReminders, 4000);
+
+
+// ---------- 🗣️ Voice mode: talk hands-free, Neural talks back ----------
+const voice = { on: false, rec: null, orb: null, quiet: 0 };
+function voiceSay(state, text) {
+  $("#voice-state").textContent = text;
+  voice.orb?.setState(state);
+}
+function voiceSpeak(text) {
+  return new Promise((done) => {
+    if (!("speechSynthesis" in window) || !text) return done();
+    speechSynthesis.cancel();
+    const plain = text.replace(/```[\s\S]*?```/g, " (I put some code on the screen) ").replace(/[*`#>_]/g, "")
+      .replace(/\[(\d+)\]/g, "").replace(/[\u{1F300}-\u{1FAFF}]/gu, "").slice(0, 1200);
+    const u = new SpeechSynthesisUtterance(plain);
+    u.rate = 1.04;
+    u.onend = u.onerror = () => done();
+    speechSynthesis.speak(u);
+  });
+}
+function voiceListen() {
+  if (!voice.on) return;
+  const rec = new Recognition();
+  voice.rec = rec;
+  rec.lang = navigator.language || "en-US";
+  rec.interimResults = true;
+  let heard = "";
+  voiceSay("listening", "Listening... just talk");
+  $("#voice-heard").textContent = "";
+  rec.onresult = (e) => {
+    heard = [...e.results].map((r) => r[0].transcript).join(" ");
+    $("#voice-heard").textContent = heard;
+  };
+  rec.onerror = (e) => { if (e.error === "not-allowed") { toast("Voice mode needs the microphone. Allow it for this page.", "bad"); voiceStop(); } };
+  rec.onend = async () => {
+    if (!voice.on) return;
+    if (!heard.trim()) {
+      if (++voice.quiet >= 3) { voiceSay("breathing", "Paused. Tap the orb to keep talking."); return; }
+      return voiceListen();
+    }
+    voice.quiet = 0;
+    voiceSay("composing", "Thinking...");
+    await sendMessage(heard.trim());
+    if (!voice.on) return;
+    voiceSay("weaving", "Talking...");
+    $("#voice-heard").textContent = lastAnswer.replace(/[*`#]/g, "").slice(0, 280);
+    await voiceSpeak(lastAnswer);
+    voiceListen();
+  };
+  try { rec.start(); } catch { setTimeout(voiceListen, 400); }
+}
+function voiceStart() {
+  if (!Recognition) return toast("This browser can't do voice mode. Try Chrome or Safari.", "bad");
+  voice.on = true; voice.quiet = 0;
+  $("#voice-mode").hidden = false;
+  voice.orb = makeOrb($("#voice-orb"), "listening", 180);
+  voiceListen();
+}
+function voiceStop() {
+  voice.on = false;
+  try { voice.rec?.abort(); } catch {}
+  speechSynthesis?.cancel();
+  dropOrb(voice.orb); voice.orb = null;
+  $("#voice-mode").hidden = true;
+}
+$("#voice-btn").onclick = voiceStart;
+$("#voice-end").onclick = voiceStop;
+$("#voice-orb").onclick = () => { if (voice.on && voice.quiet >= 3) { voice.quiet = 0; voiceListen(); } else if (voice.on) { speechSynthesis.cancel(); } };
+
+
+// ---------- 📱 phone access ----------
+async function renderPhone() {
+  let p;
+  try { p = await api("/api/phone"); } catch { return; }
+  $("#phone-toggle").textContent = p.enabled ? "Turn off" : "Turn on";
+  $("#phone-box").hidden = !p.enabled;
+  if (p.enabled) {
+    $("#phone-url").textContent = p.url;
+    $("#phone-pin").textContent = p.pin || "";
+    $("#phone-qr").innerHTML = p.qr || "";
+    $("#phone-qr").hidden = !p.qr;
+  }
+}
+$("#phone-toggle").onclick = async () => {
+  const on = $("#phone-toggle").textContent === "Turn on";
+  try {
+    await api("/api/phone", { method: "POST", body: JSON.stringify({ enable: on }) });
+    toast(on ? "📱 Restarting so your phone can connect..." : "Phone access off. Restarting...", "good");
+    $("#phone-toggle").disabled = true;
+    // wait for Neural to come back
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      try { const r = await fetch("/api/phone"); if (r.ok) break; } catch {}
+    }
+    $("#phone-toggle").disabled = false;
+    renderPhone();
+  } catch (err) { toast(err.message, "bad"); }
+};
+document.querySelector('#brain-modal .tab-btn[data-tab="settings"]')?.addEventListener("click", renderPhone);
+$("#open-settings").addEventListener("click", renderPhone);

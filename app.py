@@ -69,6 +69,129 @@ COOKIE = "neural_uid"
 UID_RE = re.compile(r"^[a-f0-9]{32}$")
 
 
+# ---- 📱 Use Neural on your phone (same Wi-Fi), protected by a PIN -----------------
+PHONE_FILE = SAVE_DIR / "phone.json"
+LOCAL_ADDRS = ("127.0.0.1", "::1")
+_pin_fails = []
+
+
+def phone_cfg():
+    try:
+        return json.loads(PHONE_FILE.read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _pair_token(cfg):
+    import hashlib
+    import hmac
+    return hmac.new(cfg.get("secret", "").encode(), cfg.get("pin", "").encode(), hashlib.sha256).hexdigest()
+
+
+def lan_ip():
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))  # (no data is sent)
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+PAIR_PAGE = """<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c10;color:#ececf1;
+font:16px system-ui,-apple-system,sans-serif}form{display:grid;gap:14px;padding:28px;border-radius:20px;background:#15161d;
+width:min(340px,86vw);text-align:center}img{width:64px;margin:0 auto}input{font:inherit;font-size:28px;letter-spacing:.4em;
+text-align:center;padding:12px;border-radius:12px;border:1px solid #333;background:#0b0c10;color:#fff}button{font:inherit;
+font-weight:700;padding:12px;border:0;border-radius:12px;background:#7c6cff;color:#fff}.e{color:#f87171}</style></head>
+<body><form method="post"><img src="/static/icons/icon.svg" alt=""><b>Neural</b>
+<span>Type the PIN shown on your computer<br><small>(Settings → Use on your phone)</small></span>
+<input name="pin" inputmode="numeric" maxlength="6" autofocus autocomplete="one-time-code">{err}
+<button>Connect</button></form></body></html>"""
+
+
+@app.before_request
+def phone_gate():
+    """Phones on your Wi-Fi need the PIN once; then they see your chats too."""
+    if request.remote_addr in LOCAL_ADDRS:
+        return None
+    cfg = phone_cfg()
+    if not cfg.get("enabled"):
+        return None
+    if request.path == "/pair" or request.path.startswith("/static/") or request.path in ("/manifest.webmanifest", "/sw.js"):
+        return None
+    if request.cookies.get("neural_pair") == _pair_token(cfg):
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Type the PIN first."}), 401
+    from flask import redirect
+    return redirect("/pair")
+
+
+@app.route("/pair", methods=["GET", "POST"])
+def pair():
+    cfg = phone_cfg()
+    if not cfg.get("enabled"):
+        return Response("Phone access is off. Turn it on in Neural's Settings on your computer.", 403)
+    err = ""
+    if request.method == "POST":
+        now = time.time()
+        _pin_fails[:] = [t for t in _pin_fails if now - t < 600]
+        if len(_pin_fails) >= 8:
+            err = '<span class="e">Too many tries. Wait 10 minutes.</span>'
+        elif request.form.get("pin", "").strip() == cfg.get("pin"):
+            from flask import redirect
+            resp = redirect("/")
+            year = 365 * 24 * 3600
+            resp.set_cookie("neural_pair", _pair_token(cfg), max_age=year, httponly=True, samesite="Lax")
+            if UID_RE.match(cfg.get("owner", "")):  # same chats, notes and notebooks as your computer
+                g.uid, g.new_uid = cfg["owner"], True  # (the cookie is set on the way out)
+            return resp
+        else:
+            _pin_fails.append(now)
+            err = '<span class="e">That PIN isn\'t right.</span>'
+    return Response(PAIR_PAGE.replace("{err}", err), mimetype="text/html")
+
+
+@app.get("/api/phone")
+def phone_status():
+    cfg = phone_cfg()
+    port = int(os.environ.get("PORT", 5000))
+    url = f"http://{lan_ip()}:{port}"
+    out = {"enabled": bool(cfg.get("enabled")), "url": url, "listening": os.environ.get("NEURAL_HOST_LAN") == "1"}
+    if request.remote_addr in LOCAL_ADDRS and cfg.get("enabled"):
+        out["pin"] = cfg.get("pin")
+        try:
+            import qrcode
+            import qrcode.image.svg
+            out["qr"] = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=8).to_string(encoding="unicode")
+        except Exception:  # noqa: BLE001
+            pass
+    return jsonify(out)
+
+
+@app.post("/api/phone")
+def phone_set():
+    if request.remote_addr not in LOCAL_ADDRS:
+        return jsonify({"error": "Only from the computer Neural runs on."}), 403
+    on = bool((request.get_json(silent=True) or {}).get("enable"))
+    cfg = phone_cfg()
+    if on:
+        import secrets
+        cfg.update(enabled=True, pin=f"{secrets.randbelow(900000) + 100000}", secret=secrets.token_hex(16), owner=g.uid)
+        try:
+            import qrcode  # noqa: F401
+        except ImportError:  # for the scan-to-open code (optional)
+            subprocess.Popen([sys.executable, "-m", "pip", "install", "-q", "qrcode"])
+    else:
+        cfg = {"enabled": False}
+    PHONE_FILE.write_text(json.dumps(cfg))
+    threading.Timer(0.8, restart).start()  # restart so it listens on Wi-Fi (or stops)
+    return jsonify({"ok": True, "restarting": True})
+
+
 @app.before_request
 def identify_browser():
     """Give each browser its own id, remembered in a cookie for a year."""
@@ -79,6 +202,8 @@ def identify_browser():
 
 @app.after_request
 def save_cookie(resp):
+    if not hasattr(g, "uid"):  # (stopped before we knew who it was, e.g. the phone PIN page)
+        return resp
     if getattr(g, "new_uid", False) or request.path == "/":
         resp.set_cookie(COOKIE, g.uid, max_age=365 * 24 * 3600, httponly=True,
                         samesite="Lax", secure=request.is_secure)
@@ -86,7 +211,10 @@ def save_cookie(resp):
 
 
 def is_admin():
-    return not ADMIN_KEY or request.headers.get("X-Admin-Key") == ADMIN_KEY
+    if ADMIN_KEY:
+        return request.headers.get("X-Admin-Key") == ADMIN_KEY
+    # With phone access on, only the computer itself can change training, updates and settings.
+    return request.remote_addr in LOCAL_ADDRS or not phone_cfg().get("enabled")
 
 
 # ---- Pages ---------------------------------------------------------------
@@ -164,6 +292,51 @@ last_chat = [0.0]
 
 @app.post("/api/chat")
 def chat():
+    data = request.get_json(silent=True) or {}
+    if data.get("stream"):
+        return _chat_stream(data)
+    return _chat_core()
+
+
+def _chat_stream(data):
+    """Live typing: send the Smart model's words as they're written, then the full answer."""
+    import queue
+    import base_model
+    q = queue.Queue()
+    uid, remote = g.uid, request.remote_addr
+    body = {k: v for k, v in data.items() if k != "stream"}
+
+    def work():
+        with app.test_request_context("/api/chat", method="POST", json=body, environ_base={"REMOTE_ADDR": remote}):
+            g.uid = uid
+            base_model.STREAM.cb = lambda t: q.put(("t", t))
+            try:
+                resp = _chat_core()
+                if isinstance(resp, tuple):
+                    resp, code = resp
+                else:
+                    code = 200
+                q.put(("final", resp.get_json(), code))
+            except Exception as e:  # noqa: BLE001
+                q.put(("final", {"error": f"Something went wrong: {e}"}, 500))
+            finally:
+                base_model.STREAM.cb = None
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def events():
+        while True:
+            item = q.get()
+            if item[0] == "t":
+                yield f"data: {json.dumps({'t': item[1]})}\n\n"
+            else:
+                yield f"data: {json.dumps({'final': item[1], 'code': item[2]})}\n\n"
+                return
+
+    return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+def _chat_core():
     last_chat[0] = time.time()
     data = request.get_json(silent=True) or {}
     message = str(data.get("message", "")).strip()
@@ -1248,8 +1421,12 @@ if __name__ == "__main__":
     autotrain_if_needed()
     cloud.start_auto_backup(is_busy=lambda: training["running"])
     host = os.environ.get("HOST", "127.0.0.1")
+    if host == "127.0.0.1" and phone_cfg().get("enabled"):
+        host = "0.0.0.0"  # 📱 phone access on: listen on your Wi-Fi too (the PIN protects it)
+        os.environ["NEURAL_HOST_LAN"] = "1"
+        print(f"  📱 Phones on your Wi-Fi can open http://{lan_ip()}:{os.environ.get('PORT', 5000)} (PIN in Settings)")
     port = int(os.environ.get("PORT", 5000))
-    if host == "127.0.0.1" and not os.environ.get("NO_BROWSER") and not os.environ.get("NEURAL_RESTARTED"):
+    if not os.environ.get("HOST") and not os.environ.get("NO_BROWSER") and not os.environ.get("NEURAL_RESTARTED"):
         threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
     print(f"\n  Neural is running at http://127.0.0.1:{port}\n")
     app.run(host=host, port=port, debug=False, threaded=True)
