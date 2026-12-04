@@ -356,6 +356,10 @@ function applyLayout() {
   v.classList.toggle("studioCollapsed", !!col.studioPane);
   $("sourcesPane").classList.toggle("collapsed", !!col.sourcesPane);
   $("studioPane").classList.toggle("collapsed", !!col.studioPane);
+  document.querySelectorAll(".collapse").forEach((b) => {
+    const shut = !!col[b.dataset.pane];
+    b.title = shut ? (b.dataset.pane === "sourcesPane" ? "Open sources" : "Open Studio") : "Close panel";
+  });
   v.classList.toggle("srcOpen", !!S.srcView);
   v.classList.toggle("studioOpen", !!S.view);
 }
@@ -1848,7 +1852,20 @@ $("chatMenuBtn").onclick = () => menu($("chatMenuBtn"), [
     S.messages = []; suggestFor = null; renderMessages();
   }, "danger"],
 ]);
-document.querySelectorAll(".collapse").forEach((b) => (b.onclick = () => togglePane(b.dataset.pane, true)));
+// the panel buttons open AND close their panel
+document.querySelectorAll(".collapse").forEach((b) => (b.onclick = () => togglePane(b.dataset.pane, !lsGet("nbCollapsed", {})[b.dataset.pane])));
+// left sidebar (your notebooks): hide it for more room, bring it back from the top bar
+const narrow = () => matchMedia("(max-width: 820px)").matches;
+function setSide(hidden) {
+  const app = $("nbApp");
+  if (narrow()) { app.classList.toggle("sideShown", !hidden); return; }
+  app.classList.toggle("sideHidden", hidden);
+  lsSet("nbSideHidden", hidden);
+}
+$("sideHide").onclick = () => setSide(true);
+$("sideShow").onclick = () => setSide(false);
+$("sideList").addEventListener("click", () => { if (narrow()) setSide(true); });
+if (lsGet("nbSideHidden", false)) $("nbApp").classList.add("sideHidden");
 document.querySelectorAll("[data-expand]").forEach((b) => (b.onclick = () => togglePane(b.dataset.expand, false)));
 $("selectAll").onchange = async (e) => {
   const on = e.target.checked;

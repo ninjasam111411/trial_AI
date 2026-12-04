@@ -12,7 +12,10 @@
 <div id="nbApp">
 <!-- Same sidebar as Neural's chat: your notebooks are listed like chats -->
 <aside id="nbSide">
-  <a class="sideBrand" href="/" title="Back to Neural chat"><img src="/static/icons/icon.svg" alt="" width="28" height="28">Neural</a>
+  <div class="sideHead">
+    <a class="sideBrand" href="/" title="Back to Neural chat"><img src="/static/icons/icon.svg" alt="" width="28" height="28">Neural</a>
+    <button id="sideHide" class="iconBtn" type="button" title="Hide sidebar"><i data-i="panelLeft"></i></button>
+  </div>
   <button id="sideNew" class="sideNew" type="button"><i data-i="plus"></i>New notebook</button>
   <input id="sideSearch" class="sideSearch" placeholder="Search notebooks">
   <div class="sideLabel">Notebooks</div>
@@ -23,6 +26,7 @@
 </aside>
 <main id="nbMain">
 <header id="top">
+  <button id="sideShow" class="iconBtn" type="button" title="Show sidebar"><i data-i="panelLeft"></i></button>
   <button id="homeBtn" class="logo" type="button" title="All notebooks"><span class="logoMark"></span></button>
   <a href="/" class="backChat" title="Back to Neural chat">Neural</a>
   <span id="nbTitle" class="nbTitle" contenteditable="true" spellcheck="false" hidden></span>
