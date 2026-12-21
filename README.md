@@ -238,21 +238,30 @@ Say "forget that" or "remove this memory" (or paste the answer) and it forgets i
 remembered makes it forget that too. It also cleans out its own mistakes, like a looked-up article
 saved as the answer to "hi". See and delete everything in 🧠 Brain → 💡 What I remember.
 
-## ⚡ Smart base model (best for laptops)
+## 🧠 Smart model
 
-Brain panel → **⚡ Smart base model**. Neural starts from SmolLM2 (Apache 2.0), a small open
-model already trained on trillions of words, shrunk to 8-bit so it's light on a laptop CPU.
-It downloads once and then runs fully offline. Agents, the encyclopedia, teaching and the
-Researcher all still work on top. If it answers "I don't know", the question goes to the Researcher.
+**Settings → Smart model** (or **Get it** on the home screen). Neural picks the best one for your computer.
+Each downloads once, then runs offline. If the download drops, it carries on where it stopped.
 
-| Option | Parameters | Download | Memory |
+| Option | Model | Download (Mac) | Best for |
 |---|---|---|---|
-| Light | 135M | ~270 MB | ~200 MB |
-| Smart (recommended) | 360M | ~725 MB | ~450 MB |
-| Smartest | 1.7B | ~3.4 GB | ~2 GB (8 GB+ RAM) |
+| Genius Max | Qwen3.5 9B | ~6.0 GB | Apple chip, 24 GB+ memory |
+| Genius | Qwen3.5 4B | ~3.1 GB | Apple chip, 12 GB+ memory |
+| Genius Mini | Qwen3.5 2B | ~1.8 GB | Apple chip, 8 GB memory |
+| Medium / Small / Tiny | SmolLM2 | 3.4 GB / 725 MB / 270 MB | older computers |
 
-From a terminal: `python base_model.py download smart`, then `python base_model.py chat smart`.
-**Use my own self-trained model instead** switches back at any time.
+With a **Genius** model on (`smart.py`), Neural:
+- reads your class notes, attached files, what you taught it and earlier chats before it answers
+- works out what to search for and reads Wikipedia (or the offline encyclopedia) first, then says what it looked up
+- thinks step by step on math, logic and code
+- remembers much more of the chat, so "why?" and "make it shorter" work
+- writes real quizzes and flashcards from your notes, and learns from 👍 and corrections right away
+
+Only short search words go to Wikipedia, never your name or facts about you. ■ stops an answer.
+On other computers, Genius Mini and Genius run full size (a much bigger download, and slower without a graphics card).
+
+- `python smarttest.py` scores how smart it is on your computer (20 questions).
+- `python test_smart.py` checks the logic without a download.
 
 ## 📖 Offline encyclopedia
 

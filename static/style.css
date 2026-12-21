@@ -789,3 +789,21 @@ button.ask-opt:hover:not(:disabled) { border-color: #8b5cf6; background: rgba(13
 .np-scan:hover { background: rgba(56, 189, 248, .2); }
 .draw-block[data-photo="1"] canvas { background-image: none; background: #fff; }
 @media (max-width: 760px) { .np-ctas { grid-template-columns: 1fr; } }
+
+/* 🧠 Genius models */
+.genius-offer { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 16px; margin: 0 auto 18px; max-width: 640px;
+  border-radius: 16px; border: 1px solid rgba(139, 92, 246, .45); background: rgba(139, 92, 246, .1); }
+.genius-offer[hidden] { display: none; }
+.genius-offer > div { flex: 1; min-width: 0; }
+.genius-offer .big { font-size: 26px; }
+.genius-offer button { white-space: nowrap; }
+.warn-text { color: #fbbf24; }
+.bubble h4 { margin: 14px 0 6px; font-size: 1.05em; }
+.bubble h4:first-child { margin-top: 0; }
+.bubble hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+.md-table { overflow-x: auto; margin: 8px 0; }
+.md-table table { border-collapse: collapse; }
+.md-table th, .md-table td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; vertical-align: top; }
+.md-table th { background: var(--panel-2); }
+@media (max-width: 760px) { .genius-offer { flex-wrap: wrap; } }
+.big-card > .pill { align-self: flex-start; margin-left: 0; }

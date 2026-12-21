@@ -96,6 +96,40 @@ def lookup(question):
     return None
 
 
+def passages(query, question, pages=2, limit=4500):
+    """The parts of the best Wikipedia articles that fit the question: [(title, url, text)].
+    Raises OSError when offline."""
+    base = f"{API}/w/api.php?"
+    common = {"action": "query", "format": "json", "formatversion": 2, "redirects": 1}
+    found = _get(base + urllib.parse.urlencode({**common, "generator": "search", "gsrsearch": query,
+                 "gsrlimit": 5, "prop": "info|pageprops", "inprop": "url", "ppprop": "disambiguation"}))
+    hits = sorted(found.get("query", {}).get("pages", []), key=lambda x: x.get("index", 99))
+    hits = [h for h in hits if "disambiguation" not in (h.get("pageprops") or {})]
+    want = set(keywords(query))
+    # An article named after what was asked beats the search order.
+    hits.sort(key=lambda h: -len(want & set(keywords(h["title"]))) / max(1, len(set(keywords(h["title"])))))
+    q = {w.rstrip("s") for w in keywords(question)}
+    out = []
+    for n, h in enumerate(hits[:pages]):
+        page = _get(base + urllib.parse.urlencode({**common, "prop": "extracts", "explaintext": 1,
+                                                   "pageids": h["pageid"]}))
+        text = (page.get("query", {}).get("pages") or [{}])[0].get("extract") or ""
+        paras = [x.strip() for x in text.split("\n") if len(x.strip()) > 60]
+        if not paras:
+            continue
+        room = limit * 2 // 3 if n == 0 else limit // 3
+        keep, used = {0}, len(paras[0])  # the first paragraph says what it is
+        rank = sorted(range(1, len(paras)), key=lambda i: (
+            -len(q & {w.rstrip("s") for w in keywords(paras[i])}), i))
+        for i in rank:
+            if used + len(paras[i]) > room:
+                continue
+            keep.add(i)
+            used += len(paras[i])
+        out.append((h["title"], h.get("fullurl"), "\n".join(paras[i] for i in sorted(keep))[:room + 800]))
+    return out
+
+
 class Researcher:
     def __init__(self, on_done):
         """on_done(job) is called when a lookup finishes (found or not)."""

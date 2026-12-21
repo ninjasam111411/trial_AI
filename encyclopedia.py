@@ -108,6 +108,29 @@ class Encyclopedia:
         except sqlite3.Error:
             return 0
 
+    def passages(self, question, n=4):
+        """Several (title, text) paragraphs that fit, for the Genius models to read."""
+        words = list(dict.fromkeys(keywords(question)))
+        if not words or not self.available():
+            return []
+        query = " OR ".join(f'"{w}"' for w in words[:12])
+        try:
+            with self.lock:
+                rows = self._conn().execute(
+                    "SELECT title, body FROM pages WHERE pages MATCH ? ORDER BY bm25(pages, 8.0, 1.0) LIMIT 30",
+                    (query,)).fetchall()
+        except sqlite3.Error:
+            return []
+        stems = {_stem(w) for w in words}
+
+        def score(row):
+            in_title = _hits(stems, {_stem(w) for w in keywords(row[0])})
+            return len(in_title) * 1.5 + len(_hits(stems, {_stem(w) for w in keywords(row[1])}))
+        merged = {}
+        for title, body in sorted(rows, key=score, reverse=True)[:n]:
+            merged[title] = merged.get(title, "") + body[:1500] + "\n"
+        return list(merged.items())
+
     def search(self, question):
         """Best (title, answer) for a question, or None."""
         if not self.available():

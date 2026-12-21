@@ -290,6 +290,16 @@ CORRECTION_RE = re.compile(
     re.I)
 
 
+# With a Genius model, "no, make it shorter" is a request, not a fact to remember. Only
+# "no, it's Paris" / "actually the answer is 12" teaches it something.
+STRICT_CORRECTION_RE = re.compile(
+    r"^(?:actually|no+|nope|wrong|that'?s (?:wrong|not right)|not quite)[\s,.!:-]+"
+    r"(?:it'?s|it is|the (?:right |correct |real )?answer(?:'s| is))\s+(.+)", re.I | re.S)
+RANDOM_RE = re.compile(r"\b(random|flip|toss|heads or tails|roll|dice|pick (one )?for me|pick a number)\b", re.I)
+ONLY_MATH_RE = re.compile(r"^\s*(?:(?:hey|ok|so|and|please|what(?:'?s| is)|calculate|compute|solve|how much is)\s+)*"
+                          r"(?=.*\d)(?:[\d\s.,+\-*/x×÷^()%=?]|plus|minus|times|multiplied by|divided by)+$", re.I)
+
+
 def is_statement(text):
     t = text.strip().lower()
     words = t.split()
@@ -378,13 +388,15 @@ class Brain:
 
     def reload_model(self):
         self.encyclopedia = Encyclopedia()  # pick up a newly built encyclopedia too
-        self.neural = None
+        old, self.neural = self.neural, None
+        if hasattr(old, "close"):
+            old.close()  # free the old model's memory first
         self.model_error = None
         import base_model
         base = base_model.active()
         if base:
             try:
-                self.neural = base_model.BaseModel(base)
+                self.neural = base_model.load(base)
                 return
             except Exception as e:  # noqa: BLE001
                 self.model_error = f"Smart base model: {type(e).__name__}: {e}"
@@ -406,8 +418,90 @@ class Brain:
         self.speller.base.update(words_in(question + " " + answer))
         self.reload_knowledge()
 
+    @property
+    def strong(self):
+        """True when a Genius model is on: it writes the answers (see smart.py)."""
+        return bool(getattr(self.neural, "strong", False))
+
     def respond(self, message, history=(), learn=True, style="casual", agent=None, files=(),
-                _handoff=False):
+                _handoff=False, context=None):
+        if self.strong:
+            result = self.respond_strong(message, history, learn, style, agent, files, context or {})
+            if result:
+                return result
+            # it hit a problem: fall back to the older way of answering
+        return self._respond(message, history, learn, style, agent, files, _handoff)
+
+    def respond_strong(self, message, history, learn, style, agent, files, context):
+        """With a Genius model: exact tools first, then it reads what fits and writes the answer."""
+        import smart
+        m = MENTION_RE.match(message)
+        if m and m.group(1).lower() in AGENT_NAMES:
+            agent, message = AGENT_NAMES[m.group(1).lower()], message[m.end():].strip() or message
+        if learn:
+            self.speller.observe(message)
+
+        def done(answer, source, who, **extra):
+            self.last_reply = answer
+            return {"corrected": None, "consulted": [], "answer": answer, "source": source, "agent": who,
+                    "smart": True, **extra}
+
+        if learn:
+            if forgot := self.forget_command(message, history):
+                return done(forgot, "memory", "memory")
+            fact = STRICT_CORRECTION_RE.match(message.strip())
+            if fact and not message.rstrip().endswith("?") and not re.match(r"not\b", fact.group(1), re.I):
+                if learned := self.learn_from_chat(message, message, history):
+                    return done(learned, "learned", "memory")
+        if len(message) < 80 and SAVE_FILE_RE.search(message):
+            answer, source, who, extra = self.code_to_file(history)
+            if source != "fallback":
+                return done(answer, source, who, **extra)
+
+        # Things a calculator does better than any AI.
+        words = len(message.split())
+        if agent in (None, "english"):
+            spell = SPELL_RE.search(message)
+            if spell and words <= 8:
+                word = spell.group(1).lower()
+                right = self.speller.correct_word(word)
+                if right != word or self.speller.known(word):
+                    return done(f"It's spelled {right}: {'-'.join(right.upper())}.", "spelling", "english")
+            if words <= 14 and (hit := letter_tools(message)):
+                return done(hit, "letters", "english")
+        if agent in (None, "tools", "math"):
+            hit = quick_tools.run(message) if words <= 10 else None
+            if hit and (hit[1] not in ("date", "time") or words <= 6) \
+                    and (hit[1] != "random" or RANDOM_RE.search(message)):
+                return done(hit[0], "tool", "tools")
+            if ONLY_MATH_RE.match(message) and (answer := calculate(message)):
+                return done(answer, "calculator", "math")
+
+        # Hellos, thanks, and exactly what you taught it: instant.
+        if agent in (None, "friend", "memory") and not files:
+            for who, (score, intent) in self.knowledge.match_agents(message).items():
+                small_talk = who == "friend" and words <= 4 and not history and score >= 0.95
+                if intent and (small_talk or (who == "memory" and score >= 0.97)):
+                    options = [r for r in intent["responses"] if r != self.last_reply]
+                    return done(random.choice(options or intent["responses"]), "knowledge", who)
+
+        try:
+            subject = AGENT_BY_ID.get(agent) if agent and agent != "neural" else None
+            out = smart.answer(self, self.neural, message, history, style=style, files=files, subject=subject,
+                               force_lookup=context.get("force", False) or agent == "research",
+                               **{k: v for k, v in context.items() if k != "force"})
+        except Exception as e:  # noqa: BLE001
+            print(f"[brain] The Smart model hit an error: {e}")
+            self.model_error = f"Smart model: {e}"
+            return None
+        if not out["answer"]:
+            return None
+        self.model_error = None
+        return done(out["answer"], "neural", out["agent"], consulted=out["consulted"], sources=out["sources"],
+                    thought=out["thought"])
+
+    def _respond(self, message, history=(), learn=True, style="casual", agent=None, files=(),
+                 _handoff=False):
         """Neural, the main agent, handles a message:
         teach-back -> spelling -> math -> your files -> ask every subject agent
         -> its own neural network -> admit it doesn't know.
@@ -557,8 +651,8 @@ class Brain:
         if agent and agent not in ("neural",):
             # The agent you picked doesn't know: hand it to Neural, who asks
             # everyone else (and if no one knows, the app sends it to the Researcher).
-            result = self.respond(message, history, learn=learn, style=style, agent=None,
-                                  files=files, _handoff=True)
+            result = self._respond(message, history, learn=learn, style=style, agent=None,
+                                   files=files, _handoff=True)
             result["route"] = [agent] + result.get("route", [result["agent"]])
             return result
         if self.neural is None:

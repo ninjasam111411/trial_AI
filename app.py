@@ -37,6 +37,7 @@ import planner
 import research
 import screen
 import slides
+import smart
 import updater
 try:  # Notebooks (NotebookLM-style research, runs on Ollama); Neural still works if it can't load
     import notebooks
@@ -62,7 +63,7 @@ if notebooks:
             m = getattr(brain, "neural", None)
             return m.chat if hasattr(m, "chat") else None
         notebooks.init(app, {"ollama_url": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"),
-                             "local_llm": _local_llm}, owner=lambda: getattr(g, "uid", ""))
+                             "local_llm": _local_llm, "local_strong": lambda: brain.strong}, owner=lambda: getattr(g, "uid", ""))
     except Exception as _nb_error:  # noqa: BLE001
         print(f"  Notebooks is off: {_nb_error}")
 COOKIE = "neural_uid"
@@ -303,6 +304,7 @@ def _chat_stream(data):
     import queue
     import base_model
     q = queue.Queue()
+    gone = threading.Event()  # you closed the page or pressed Stop
     uid, remote = g.uid, request.remote_addr
     body = {k: v for k, v in data.items() if k != "stream"}
 
@@ -310,6 +312,8 @@ def _chat_stream(data):
         with app.test_request_context("/api/chat", method="POST", json=body, environ_base={"REMOTE_ADDR": remote}):
             g.uid = uid
             base_model.STREAM.cb = lambda t: q.put(("t", t))
+            base_model.STREAM.status = lambda t: q.put(("s", t))
+            base_model.STREAM.stopped = gone.is_set
             try:
                 resp = _chat_core()
                 if isinstance(resp, tuple):
@@ -320,18 +324,25 @@ def _chat_stream(data):
             except Exception as e:  # noqa: BLE001
                 q.put(("final", {"error": f"Something went wrong: {e}"}, 500))
             finally:
-                base_model.STREAM.cb = None
+                base_model.STREAM.cb = base_model.STREAM.status = base_model.STREAM.stopped = None
 
     threading.Thread(target=work, daemon=True).start()
 
     def events():
-        while True:
-            item = q.get()
-            if item[0] == "t":
-                yield f"data: {json.dumps({'t': item[1]})}\n\n"
-            else:
-                yield f"data: {json.dumps({'final': item[1], 'code': item[2]})}\n\n"
-                return
+        try:
+            while True:
+                try:
+                    item = q.get(timeout=10)
+                except queue.Empty:
+                    yield ": still working\n\n"  # also notices if you left
+                    continue
+                if item[0] in ("t", "s"):
+                    yield f"data: {json.dumps({item[0]: item[1]})}\n\n"
+                else:
+                    yield f"data: {json.dumps({'final': item[1], 'code': item[2]})}\n\n"
+                    return
+        finally:
+            gone.set()
 
     return Response(events(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
@@ -346,8 +357,9 @@ def _chat_core():
 
     if not message:
         return jsonify({"error": "Please enter a message."}), 400
-    if len(message) > 4000:
-        return jsonify({"error": "Message is too long (4,000 characters max)."}), 400
+    longest = 20000 if brain.strong else 4000
+    if len(message) > longest:
+        return jsonify({"error": f"Message is too long ({longest:,} characters max)."}), 400
 
     style = data.get("style") if data.get("style") in ("plain", "focus") else "casual"
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
@@ -392,7 +404,8 @@ def _chat_core():
             class_hit = (hit[0], {"agent": "screen", "source": "tool", **hit[1]})
     if not class_hit and agent in (None, "classes") and not FORGET_RE.search(message):
         try:
-            class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes")
+            class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes",
+                                        model=brain.neural if brain.strong else None)
         except Exception as e:  # noqa: BLE001
             print(f"[classes] {e}")
     if class_hit:
@@ -401,6 +414,12 @@ def _chat_core():
                   "consulted": [], **extra}
         if agent in ("classes", "tools"):
             result["route"] = None
+    elif brain.strong:
+        result = brain.respond(message, memory.history(cid, 60), style=style, agent=agent, files=docs, context={
+            "about": aboutme.load(g.uid), "classes_data": class_store.load(g.uid), "cid": cid,
+            "convos": memory.all_conversations(g.uid) if smart.RECALL_RE.search(message) else (),
+            "examples": liked_examples(), "force": data.get("research") == "force",
+            "online": research.ENABLED and data.get("research", True) is not False})
     else:
         result = brain.respond(message, memory.history(cid, 6), style=style, agent=agent, files=docs)
     # Doesn't know? Look it up in the background and get back to them.
@@ -411,7 +430,9 @@ def _chat_core():
     worth_looking_up = research.is_question(message) or len(research.keywords(message)) >= 2
     route = result.get("route") or [result["agent"]]
     forced = data.get("research") == "force"  # ➕ > Research: always look it up
-    if forced and research.should_research(message):
+    if result.get("smart"):
+        pass  # it already looked up what it needed, before answering
+    elif forced and research.should_research(message):
         knew = result["source"] == "knowledge"
         result["researching"] = researcher.add(g.uid, cid, result["corrected"] or message,
                                                teach=not knew)
@@ -438,7 +459,8 @@ def _chat_core():
     if you and re.match(r"^(hi|hey|hello|yo|hiya|good (morning|afternoon|evening))\b", message.strip(), re.I) \
             and re.match(r"^(hi|hey|hello|hiya|yo)\b", result["answer"], re.I) and you not in result["answer"]:
         result["answer"] = re.sub(r"^(\w+)", rf"\1 {you}", result["answer"], count=1)  # "Hey Eleanor!"
-    if style == "focus" and result.get("source") not in ("code", "file", "humanizer"):
+    if style == "focus" and result.get("source") not in ("code", "file", "humanizer") \
+            and not (result.get("smart") and result["source"] == "neural"):  # (it already wrote it that way)
         result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
     memory.add_message(cid, "Bot", result["answer"], source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
@@ -447,6 +469,17 @@ def _chat_core():
                        slides=result.get("slides"), action=result.get("action"), image=result.get("image"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+_liked = {"at": 0.0, "rows": []}
+
+
+def liked_examples():
+    """Answers you gave a 👍 (or taught), so a Genius model learns from them right away."""
+    if time.time() - _liked["at"] > 60:
+        import personalize
+        _liked.update(at=time.time(), rows=personalize.examples()[-400:])
+    return _liked["rows"]
 
 
 HUMANIZER_DIR = SAVE_DIR / "humanizer"
@@ -895,6 +928,8 @@ def personalize_run():
     mid = base_model.active()
     if not mid:
         return jsonify({"error": "Turn on a Smart model first (Smart model tab)."}), 400
+    if base_model.is_strong(mid):
+        return jsonify({"error": "Genius models learn from your 👍 and taught answers right away. No training needed."}), 400
     if (request.get_json(silent=True) or {}).get("action") == "remove":
         personalize.remove(mid)
         brain.reload_model()
@@ -1153,7 +1188,8 @@ def use_base():
     mid = (request.get_json(silent=True) or {}).get("id")
     if mid is not None and mid not in base_model.MODELS:
         return jsonify({"error": "Unknown model."}), 400
-    if mid is None or base_model.downloaded(mid):
+    needs = [] if mid is None else base_model.needs_install(mid)
+    if mid is None or (base_model.downloaded(mid) and not needs):
         base_model.set_active(mid)
         brain.reload_model()
         return jsonify({"ok": True, "active": base_model.active(), "error": brain.model_error})
@@ -1164,15 +1200,16 @@ def use_base():
 
     def finish():
         base_model.set_active(mid)
+        if needs and not base_model.use_mlx():
+            restart()  # so the newly installed packages are the ones in use
 
     py = sys.executable
     steps = []
-    try:
-        import transformers  # noqa: F401
-    except ImportError:  # older installs: add the one extra package it needs
-        steps.append(("Installing what it needs", [py, "-m", "pip", "install", "transformers"]))
-    steps.append((f"Downloading the {base_model.MODELS[mid]['name']} model",
-                  [py, "-u", "base_model.py", "download", mid]))
+    if needs:  # older installs: add the extra packages it needs
+        steps.append(("Installing what it needs", [py, "-m", "pip", "install", "--upgrade", *needs]))
+    if not base_model.downloaded(mid):
+        steps.append((f"Downloading the {base_model.MODELS[mid]['name']} model",
+                      [py, "-u", "base_model.py", "download", mid]))
     threading.Thread(target=run_steps, args=(steps,),
                      kwargs={"finish": finish}, daemon=True).start()
     return jsonify({"ok": True, "downloading": mid})
