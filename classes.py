@@ -17,6 +17,7 @@ import time
 
 from config import SAVE_DIR
 from files import chunk, keywords
+import smart
 import study
 
 CLASSES_DIR = SAVE_DIR / "classes"
@@ -178,8 +179,9 @@ def when(t):
     return "today" if days == 0 else "yesterday" if days == 1 else f"{days} days ago"
 
 
-def respond(store, owner, message, files=(), picked=False):
-    """Handle class talk. Returns (answer, extra) or None if it isn't about classes."""
+def respond(store, owner, message, files=(), picked=False, model=None):
+    """Handle class talk. Returns (answer, extra) or None if it isn't about classes.
+    model: a Genius model, if one is on. Questions about notes then go to smart.py, which reads them."""
     m = NOTE_RE.match(message.strip())
     if m:
         cls, note = store.add_note(owner, m.group("a") or m.group("b"), m.group("what"))
@@ -246,16 +248,18 @@ def respond(store, owner, message, files=(), picked=False):
         cls = cls or next(iter(data))
         text = "\n".join(n["text"] for n in data[cls])
         if CARDS_RE.search(message):
-            cards = study.flashcards(text)
+            cards = (smart.flashcards(model, text) if model else None) or study.flashcards(text)
             if cards:
                 return (f"🃏 Here are {len(cards)} flashcards from your **{cls}** notes. Tap one to flip it."), \
                     {"class": cls, "cards": cards}
         elif SUMMARY_RE.search(message):
+            if model:
+                return None  # smart.py writes a real summary from your notes
             points = study.summarize(text)
             if points:
                 return f"📝 **{cls}** in a nutshell:\n" + "\n".join(f"- {p}" for p in points), {"class": cls}
         else:
-            quiz = study.make_quiz(text)
+            quiz = (smart.make_quiz(model, text) if model else None) or study.make_quiz(text)
             if quiz:
                 return (f"🎯 Quiz time! {len(quiz)} questions from your **{cls}** notes. Good luck!"), \
                     {"class": cls, "quiz": quiz}
@@ -277,6 +281,8 @@ def respond(store, owner, message, files=(), picked=False):
         lines = [f"- **{k}**: {len(v)} note{'s' * (len(v) != 1)}, last one {when(v[-1]['time'])}"
                  for k, v in data.items()]
         return "Here are your classes 📓:\n" + "\n".join(lines), {}
+    if model:
+        return None
     m = ASK_RE.search(message)
     if m:
         cls = store.find_class(owner, m.group("cls"))

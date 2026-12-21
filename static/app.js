@@ -56,7 +56,9 @@ function escapeHtml(s) {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function inline(s) {
-  return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+    .replace(/(^|[\s(])[*_]([^*_\s][^*_]*)[*_](?=$|[\s.,!?;:)])/g, "$1<i>$2</i>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)"'<>]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
 }
 // Code blocks: language label, simple colors, Copy and Save-as-file buttons.
 const CODE_EXT = { python: "py", py: "py", javascript: "js", js: "js", html: "html", css: "css",
@@ -115,15 +117,34 @@ function renderMarkdown(text) {
   return html + renderText(text.slice(last));
 }
 
+const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+function tableCells(line) { return line.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim())); }
+
 function renderText(part) {
   let html = "", list = null;
-  for (const line of escapeHtml(part).split("\n")) {
-    const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/);
+  const lines = escapeHtml(part).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const h = line.match(/^\s*#{1,6}\s+(.*)/);
+    const isTable = line.includes("|") && TABLE_RULE.test(lines[i + 1] || "") && lines[i + 1].includes("-");
+    if (h || isTable || /^\s*([-*_])\s*(\1\s*){2,}$/.test(line)) {
+      if (list) { html += `</${list}>`; list = null; }
+      if (h) html += `<h4>${inline(h[1])}</h4>`;
+      else if (isTable) {
+        html += `<div class="md-table"><table><tr>${tableCells(line).map((c) => `<th>${c}</th>`).join("")}</tr>`;
+        for (i += 2; i < lines.length && lines[i].includes("|"); i++) html += `<tr>${tableCells(lines[i]).map((c) => `<td>${c}</td>`).join("")}</tr>`;
+        i--;
+        html += "</table></div>";
+      } else html += "<hr>";
+      continue;
+    }
+    const ul = line.match(/^\s*[-*•]\s+(.*)/), ol = line.match(/^\s*(\d+)[.)]\s+(.*)/);
     const kind = ul ? "ul" : ol ? "ol" : null;
     if (list && kind !== list) { html += `</${list}>`; list = null; }
     if (kind) {
-      if (!list) { html += `<${kind}>`; list = kind; }
-      html += `<li>${inline((ul || ol)[1])}</li>`;
+      // (keeps counting 1, 2, 3 when there's text or bullets between the steps)
+      if (!list) { html += ol && +ol[1] > 1 ? `<ol start="${+ol[1]}">` : `<${kind}>`; list = kind; }
+      html += `<li>${inline(ul ? ul[1] : ol[2])}</li>`;
     } else if (line.trim()) html += `<p>${inline(line)}</p>`;
   }
   if (list) html += `</${list}>`;
@@ -563,6 +584,11 @@ function showTyping(firstLabel) {
     label.textContent = text;
     label.style.animation = "none"; void label.offsetWidth; label.style.animation = "";
   }, ms));
+  msg.say = (text) => {  // what Neural is really doing right now
+    timers.forEach(clearTimeout);
+    orb?.setState(text.startsWith("🧠") ? "weaving" : text.startsWith("🔎") ? "searching" : "composing");
+    label.textContent = text + "...";
+  };
   msg.stop = () => { timers.forEach(clearTimeout); dropOrb(orb); msg.remove(); };
   scrollDown();
   return msg;
@@ -570,8 +596,8 @@ function showTyping(firstLabel) {
 
 // ---------- sending ----------
 // Live typing: the answer streams in word by word while the Smart model writes it.
-async function streamChat(body, onToken) {
-  const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+async function streamChat(body, onToken, onStatus, signal) {
+  const r = await fetch("/api/chat", { method: "POST", signal, headers: { "Content-Type": "application/json" },
                                        body: JSON.stringify({ ...body, stream: true }) });
   if (!r.ok || !r.body) throw new Error("Could not reach Neural. Is it running?");
   const reader = r.body.getReader(), dec = new TextDecoder();
@@ -586,6 +612,7 @@ async function streamChat(body, onToken) {
       if (!block.startsWith("data:")) continue;
       const ev = JSON.parse(block.slice(5));
       if (ev.t) onToken(ev.t);
+      if (ev.s) onStatus?.(ev.s);
       if (ev.final) {
         if (ev.code >= 400 || ev.final.error) throw new Error(ev.final.error || "Something went wrong.");
         return ev.final;
@@ -595,23 +622,30 @@ async function streamChat(body, onToken) {
   throw new Error("The answer got cut off. Try again.");
 }
 
-let lastAnswer = "";
+let lastAnswer = "", stopper = null;
+function setSending(on) {  // ➤ turns into ■ Stop while Neural is answering
+  send.textContent = on ? "■" : "➤";
+  send.setAttribute("aria-label", on ? "Stop" : "Send");
+  send.title = on ? "Stop" : "";
+  send.disabled = on ? false : !input.value.trim();
+}
 async function sendMessage(text) {
   if (busy || !text.trim()) return;
   lastAnswer = "";
   busy = true;
-  send.disabled = true;
+  stopper = new AbortController();
   $("#empty").hidden = true;
   input.value = "";
   autoGrow();
+  setSending(true);
 
   const userMsg = addUser(text);  // show your message right away
   const wasResearch = researchNext;
   const typing = showTyping();
   const started = Date.now();
 
+  let live = null, liveText = "";
   try {
-    let live = null, liveText = "";
     const data = await streamChat({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
                              research: researchNext ? "force" : store.get("neural-research") !== "off",
                              style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" },
@@ -620,7 +654,7 @@ async function sendMessage(text) {
         liveText += t;
         live.textContent = liveText;
         scrollDown();
-      });
+      }, (s) => typing.say(s), stopper.signal);
     if (!liveText) await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
     typing.stop();
     addReadAs(userMsg, data.corrected);
@@ -639,11 +673,12 @@ async function sendMessage(text) {
     });
   } catch (err) {
     typing.stop();
-
-    addBot("⚠ " + (err.message || "Could not reach Neural. Is app.py running?"), "fallback");
+    if (err.name === "AbortError") addBot(liveText || "Stopped.", "neural");
+    else addBot("⚠ " + (err.message || "Could not reach Neural. Is app.py running?"), "fallback");
   } finally {
     busy = false;
-    send.disabled = !input.value.trim();
+    stopper = null;
+    setSending(false);
     input.focus();
   }
 }
@@ -651,7 +686,7 @@ async function sendMessage(text) {
 function autoGrow() {
   input.style.height = "auto";
   input.style.height = Math.min(input.scrollHeight, 180) + "px";
-  send.disabled = busy || !input.value.trim();
+  send.disabled = !busy && !input.value.trim();
 }
 input.addEventListener("input", autoGrow);
 input.addEventListener("keydown", (e) => {
@@ -660,7 +695,7 @@ input.addEventListener("keydown", (e) => {
     sendMessage(input.value);
   }
 });
-$("#composer").onsubmit = (e) => { e.preventDefault(); sendMessage(input.value); };
+$("#composer").onsubmit = (e) => { e.preventDefault(); if (busy) return stopper?.abort(); sendMessage(input.value); };
 document.querySelectorAll(".suggestions button").forEach((b) => {
   b.onclick = () => sendMessage(b.dataset.ask || b.textContent);
 });
@@ -698,7 +733,7 @@ async function refreshStats() {
     const num = el("div", "big-num", size);
     const txt = el("div", "");
     txt.append(el("div", "", s.model.base
-      ? `parameters · ${s.model.base} base model (SmolLM2), ${s.model.bits}-bit${s.model.personal ? " · 🎯 trained on your chats" : ""}`
+      ? `parameters · ${s.model.base} (${(s.model.repo || "").split("/").pop()}), ${s.model.bits}-bit${s.model.personal ? " · 🎯 trained on your chats" : ""}`
       : "parameters, trained from scratch"));
     txt.append(el("div", "muted", `${s.model.layers} layers · width ${s.model.dim} · reads ${s.model.context} tokens · vocab ${fmt(s.model.vocab)}`));
     card.append(num, txt);
@@ -803,15 +838,19 @@ function renderBase(s) {
   const b = s.base, box = $("#base-plans"), t = s.training;
   if (!b) return;
   box.innerHTML = "";
-  for (const [id, m] of Object.entries(b.models)) {
+  const rank = (m) => (m.recommended ? 0 : m.strong ? 1 : 2);  // best pick first, small ones last
+  for (const [id, m] of Object.entries(b.models).sort((x, y) => rank(x[1]) - rank(y[1]) || y[1].download_mb - x[1].download_mb)) {
     const using = b.active === id;
     const card = el("div", "big-card" + (using ? " using" : ""));
-    card.append(el("b", "", `${m.name} · ${m.params} parameters${id === "smart" ? " · recommended" : ""}`));
+    card.append(el("b", "", `${m.name} · ${m.params} parameters`));
+    if (m.recommended) card.append(el("span", "pill", "best for this computer"));
     card.append(el("div", "muted small", m.downloaded
       ? `On this computer. Uses ${m.ram} of memory.`
       : `About ${m.download_mb >= 1000 ? (m.download_mb / 1000).toFixed(1) + " GB" : m.download_mb + " MB"} download. Uses ${m.ram} of memory.`));
+    if (m.strong) card.append(el("div", "small", "Reasons, reads your notes, and looks things up before answering."));
+    if (m.tight) card.append(el("div", "small warn-text", `This computer has ${b.ram_gb} GB of memory, so this one could be slow.`));
     const busy = t.running && t.base === id;
-    const go = el("button", using ? "ghost" : id === "smart" ? "primary" : "ghost",
+    const go = el("button", !using && m.recommended ? "primary" : "ghost",
                   using ? "✓ Using this" : busy ? "Downloading..." : m.downloaded ? "Use this" : "Download & use");
     go.disabled = using || t.running;
     go.onclick = async () => {
@@ -831,9 +870,26 @@ function renderBase(s) {
     box.append(card);
   }
   $("#base-own").hidden = !b.active;
+  // One-tap offer on the home screen until you have a Genius model
+  const best = b.models[b.recommended], offer = $("#genius-offer");
+  const has = b.active && b.models[b.active]?.strong;
+  offer.hidden = !best?.strong || has || store.get("neural-genius-later") === "1";
+  if (!offer.hidden) {
+    const mine = t.running && t.base === b.recommended;
+    $("#genius-text").textContent = mine ? `Downloading ${best.name}... ${Math.round((t.progress || 0) * 100)}%. You can keep chatting.`
+      : t.error && t.base === b.recommended ? "That didn't finish: " + t.error
+      : `${best.name} is far smarter and still runs on this computer. ${best.downloaded ? "It's already downloaded." : `One ${(best.download_mb / 1000).toFixed(1)} GB download.`}`;
+    $("#genius-get").hidden = mine;
+    $("#genius-get").disabled = t.running;
+    $("#genius-get").onclick = async () => {
+      try { await api("/api/base", { method: "POST", body: JSON.stringify({ id: b.recommended }) }); }
+      catch (err) { return toast(err.message, "bad"); }
+      refreshStats();
+    };
+  }
   // 🎯 personalize
   const pb = $("#personal-box"), pinfo = b.personal;
-  pb.hidden = !b.active;
+  pb.hidden = !b.active || has;  // Genius models learn from 👍 and taught answers right away
   if (b.active && pinfo) {
     const when = pinfo.time ? new Date(pinfo.time * 1000).toLocaleDateString() : "";
     $("#personal-info").textContent = (pinfo.personalized
@@ -857,6 +913,7 @@ $("#personal-undo").onclick = async () => {
   catch (err) { toast(err.message, "bad"); }
   refreshStats();
 };
+$("#genius-later").onclick = () => { store.set("neural-genius-later", "1"); $("#genius-offer").hidden = true; };
 $("#base-own").onclick = async () => {
   try { await api("/api/base", { method: "POST", body: JSON.stringify({ id: null }) }); toast("Using Neural's own model"); }
   catch (err) { return alert(err.message); }

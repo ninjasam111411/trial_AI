@@ -449,6 +449,8 @@ def num_ctx():
 
 def context_budget():
     """Roughly how many characters of sources fit in the model's window, leaving room for the answer."""
+    if use_local() and local_strong():
+        return 24000
     if use_local():
         return 9000  # the small built-in model reads less at once (and stays fast on a laptop)
     return int(num_ctx() * 2.2)
@@ -471,6 +473,39 @@ def use_local():
     return _local_check["local"]
 
 
+def local_strong():
+    """A Genius model is on: it can read more and write longer answers."""
+    fn = CFG.get("local_strong")
+    return bool(fn()) if callable(fn) else False
+
+
+def _local_stream(messages, temperature, epoch0=None):
+    """Words from Neural's own model as it writes them."""
+    import queue
+    gen, q, gone = local_llm(), queue.Queue(), threading.Event()
+    if gen is None:
+        raise ModelError(OLLAMA_HELP)
+
+    def work():
+        try:
+            gen(messages, temperature=temperature, max_tokens=2000, cb=lambda t: q.put(("t", t)),
+                stopped=gone.is_set)
+            q.put(("end", None))
+        except Exception as e:  # noqa: BLE001
+            q.put(("error", str(e)))
+    threading.Thread(target=work, daemon=True).start()
+    try:
+        while True:
+            kind, val = q.get()
+            if kind == "error":
+                raise ModelError(f"The Smart model hit a problem: {val}")
+            if kind == "end" or (epoch0 is not None and safety.cancelled(epoch0)):
+                return
+            yield val
+    finally:
+        gone.set()
+
+
 def _local_answer(messages, temperature, as_json=False):
     gen = local_llm()
     if gen is None:
@@ -478,7 +513,11 @@ def _local_answer(messages, temperature, as_json=False):
     if as_json:
         messages = messages[:-1] + [dict(messages[-1], content=messages[-1]["content"] +
                                          "\n\nReply with only valid JSON, nothing else.")]
-    return strip_think(gen(messages, temperature=temperature, max_tokens=900 if as_json else 600))
+    room = (3500, 2500) if local_strong() else (900, 600)
+    try:
+        return strip_think(gen(messages, temperature=temperature, max_tokens=room[0] if as_json else room[1]))
+    except RuntimeError as e:
+        raise ModelError(f"The Smart model hit a problem: {e}") from None
 
 
 def _prep(model, messages):
@@ -488,7 +527,7 @@ def _prep(model, messages):
     return messages
 
 
-OLLAMA_HELP = ("Notebooks needs a smart model. Easiest: open Settings → Smart model in Neural and download Smart "
+OLLAMA_HELP = ("Notebooks needs a smart model. Easiest: open Settings → Smart model in Neural and download the recommended one "
                "(no admin needed). Or install Ollama from ollama.com and run 'ollama pull qwen3:8b' once.")
 
 
@@ -497,6 +536,9 @@ class ModelError(Exception):
 
 
 def stream(messages, model=None, temperature=0.3, epoch0=None):
+    if use_local() and local_strong():
+        yield from _local_stream(messages, temperature, epoch0)
+        return
     if use_local():
         text = _local_answer(messages, temperature)
         for i in range(0, len(text), 24):  # hand it out in small pieces, like streaming
@@ -1301,7 +1343,7 @@ def page():
 def api_status():
     installed = installed_models()
     if not installed and local_llm() is not None:  # running on Neural's own smart model
-        return jsonify(ollama=True, local=True, model="Neural Smart model", model_installed=True, embed_model=None,
+        return jsonify(ollama=True, local=True, strong=local_strong(), model="Neural Genius" if local_strong() else "Neural Smart model", model_installed=True, embed_model=None,
                        suggested_model=GOOD_MODELS[0], studio=STUDIO, reports={k: v[0] for k, v in REPORTS.items()},
                        audio_formats={k: v[0] for k, v in AUDIO_FORMATS.items()},
                        infographic_styles=INFOGRAPHIC_STYLES, version=config.VERSION)

@@ -252,7 +252,7 @@ async function loadStatus() {
   pill.textContent = S.status.model + (S.status.embed_model ? " · smart search" : "");
   pill.className = "pill" + (S.status.model_installed ? "" : " warn");
   if (S.status.local) {  // running on Neural's own Smart model, no Ollama
-    showTip("Running on Neural's own Smart model. For longer sources and better Studio results, pick <b>Smartest</b> in Settings → Smart model, or install Ollama.");
+    showTip(S.status.strong ? "" : "Running on Neural's small model. For much better answers and Studio results, get a <b>Genius</b> model in Settings → Smart model.");
     return;
   }
   const tips = [];
