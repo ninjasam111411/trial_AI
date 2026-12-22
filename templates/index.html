@@ -13,34 +13,33 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-  <aside id="sidebar">
-    <div class="side-top">
-      <div class="brand"><span class="logo"></span>Neural</div>
-      <button id="close-side" class="icon-btn only-mobile" aria-label="Close menu">✕</button>
-    </div>
-    <button id="new-chat" class="new-chat"><span>＋ New chat</span><kbd id="kbd-new"></kbd></button>
-    <div class="search-wrap">
+  <div id="side">
+    <nav id="rail" aria-label="Neural">
+      <button id="new-chat" class="rail-btn" type="button" aria-label="New chat"><span data-icon="plus" data-size="20"></span><span class="tip">New chat <kbd id="kbd-new"></kbd></span></button>
+      <button id="open-chats" class="rail-btn" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Chats"><span data-icon="chat" data-size="20"></span><span class="tip">Chats</span></button>
+      <a id="open-notebooks" class="rail-btn" href="/notebooks" aria-label="Notebooks"><span data-icon="notebooks" data-size="20"></span><span class="tip">Notebooks</span></a>
+      <a id="open-terminal" class="rail-btn" href="/terminal" aria-label="Terminal"><span data-icon="terminal" data-size="20"></span><span class="tip">Terminal</span></a>
+      <button id="open-classes" class="rail-btn" type="button" aria-label="Classes"><span data-icon="classes" data-size="20"></span><span class="tip">Classes</span></button>
+      <button id="open-agents" class="rail-btn" type="button" aria-label="Agents"><span data-icon="agents" data-size="20"></span><span class="tip">Agents</span></button>
+      <span class="rail-gap"></span>
+      <button id="open-settings" class="rail-btn" type="button" aria-label="Settings"><span data-icon="settings" data-size="20"></span><span class="tip">Settings</span></button>
+      <button id="quit-neural" class="rail-btn" type="button" aria-label="Quit Neural"><span data-icon="power" data-size="20"></span><span class="tip">Quit Neural</span></button>
+    </nav>
+    <aside id="sidebar" aria-label="Chats">
+      <div class="side-top"><b>Chats</b><button id="close-side" class="icon-btn" type="button" aria-label="Close chats"><span data-icon="close" data-size="18"></span></button></div>
       <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
-    </div>
-    <nav id="chat-list"></nav>
-    <div class="side-bottom">
-      <a id="open-notebooks" class="side-btn" href="/notebooks"><span data-icon="notebooks"></span> Notebooks</a>
-      <a id="open-terminal" class="side-btn" href="/terminal"><span data-icon="terminal"></span> Terminal</a>
-      <button id="open-classes" class="side-btn"><span data-icon="classes"></span> Classes</button>
-      <button id="open-agents" class="side-btn"><span data-icon="agents"></span> Agents</button>
-      <button id="open-settings" class="side-btn"><span data-icon="settings"></span> Settings</button>
-      <button id="quit-neural" class="side-btn"><span data-icon="power"></span> Quit Neural</button>
-    </div>
-  </aside>
+      <nav id="chat-list" aria-label="Your chats"></nav>
+    </aside>
+  </div>
   <div id="scrim"></div>
 
   <main>
     <header class="topbar">
-      <button id="open-side" class="icon-btn only-mobile" aria-label="Open menu">☰</button>
+      <button id="open-side" class="icon-btn only-mobile" aria-label="Open menu"><span data-icon="menu" data-size="20"></span></button>
       <div id="title">New chat</div>
       <div class="top-actions">
-        <button id="rename-chat" class="icon-btn" title="Rename chat" hidden>✎</button>
-        <button id="export-chat" class="icon-btn" title="Download this chat as a text file" hidden>⬇</button>
+        <button id="rename-chat" class="icon-btn" title="Rename chat" aria-label="Rename chat" hidden><span data-icon="pen" data-size="16"></span></button>
+        <button id="export-chat" class="icon-btn" title="Download this chat as a text file" aria-label="Download this chat" hidden><span data-icon="download" data-size="16"></span></button>
       </div>
       <div id="model-status" class="status"></div>
     </header>
@@ -84,7 +83,7 @@
     <form id="composer">
       <div id="attached" class="attached" hidden></div>
       <div class="input-wrap">
-        <button type="button" id="plus-btn" class="round-btn" title="Add files, agents, research and more" aria-label="More options" aria-haspopup="menu">＋</button>
+        <button type="button" id="plus-btn" class="round-btn" title="Add files, agents, research and more" aria-label="More options" aria-haspopup="menu"><span data-icon="plus" data-size="20"></span></button>
         <div id="plus-menu" class="plus-menu" role="menu" hidden>
           <button type="button" class="pm-item" id="pm-upload" role="menuitem">
             <span class="pm-icon" data-icon="files"></span><span class="pm-label">Upload or add files</span><span class="pm-key" id="pm-upload-key">⌘U</span>
@@ -103,6 +102,9 @@
           <button type="button" class="pm-item" id="pm-ultron" role="menuitem">
             <span class="pm-icon">🤖</span><span class="pm-label" id="pm-ultron-label">Enable Ultron</span><span class="pm-key" id="pm-ultron-on"></span>
           </button>
+          <button type="button" class="pm-item" id="voice-btn" role="menuitem">
+            <span class="pm-icon" data-icon="mic"></span><span class="pm-label">Voice mode</span><span class="pm-key"></span>
+          </button>
           <div id="pm-sub" class="plus-menu pm-sub" role="menu" hidden></div>
         </div>
         <input type="file" id="attach-input" hidden
@@ -112,13 +114,11 @@
           <button type="button" id="target" class="target-pill" title="Choose which agent answers">🧠 Neural · picks the best agent ▾</button>
           <textarea id="input" rows="1" maxlength="20000" placeholder="Message Neural..." autofocus></textarea>
         </div>
-        <button type="button" id="voice-btn" class="round-btn" title="Voice mode: talk hands-free and Neural talks back" aria-label="Voice mode">🗣️</button>
-        <button type="button" id="mic-btn" class="round-btn" title="Talk instead of typing" aria-label="Talk">🎤</button>
+        <button type="button" id="mic-btn" class="round-btn" title="Talk instead of typing" aria-label="Talk"><span data-icon="mic" data-size="20"></span></button>
         <canvas id="mic-orb" class="mic-orb" hidden title="Listening... click to stop"></canvas>
-        <button id="send" type="submit" aria-label="Send">➤</button>
+        <button id="send" type="submit" aria-label="Send"><span data-icon="up" data-size="20"></span></button>
       </div>
       <div id="target-menu" class="target-menu" hidden></div>
-      <div class="hint">Your chats are saved in this browser and help Neural learn. Use 👍 / 👎 to help it improve.</div>
     </form>
   </main>
 
@@ -487,6 +487,7 @@
   <script src="{{ url_for('static', filename='vendor/thinking-orbs.js') }}"></script>
   <script src="{{ url_for('static', filename='icons.js') }}"></script>
   <script src="{{ url_for('static', filename='code.js') }}"></script>
+  <script src="{{ url_for('static', filename='stepcard.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

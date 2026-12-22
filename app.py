@@ -28,6 +28,7 @@ if __name__ == "__main__" and os.name == "nt" and not sys.flags.utf8_mode:
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
 import aboutme
+import base_model
 import box
 import boxagent
 import classes
@@ -381,6 +382,9 @@ def _chat_core():
         return jsonify({"error": f"Message is too long ({longest:,} characters max)."}), 400
 
     style = data.get("style") if data.get("style") in ("plain", "focus") else "casual"
+    # The step they're on, so "it won't fit" makes sense. (Set every time: this thread may have been used before.)
+    at_step = data.get("step")
+    base_model.STREAM.at_step = at_step.strip()[:200] if isinstance(at_step, str) else None
     agent = data.get("agent") if data.get("agent") in AGENT_IDS else None
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
@@ -486,13 +490,15 @@ def _chat_core():
         result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
     if big:
         result["ultron"] = True
+    result["howto"] = not care and smart.is_howto(message) and bool(re.search(r"(?m)^\W*(?:step )?2[.):]", result["answer"], re.I))
     result["steps"] = [] if care else result.get("steps") or explain_steps(result)
     result["secs"] = round(time.time() - started, 1)
     memory.add_message(cid, "Bot", result["answer"], steps=result["steps"], secs=result["secs"], ultron=bool(big), source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
                        options=result.get("options"), file=result.get("file"),
                        quiz=result.get("quiz"), cards=result.get("cards"), ask=result.get("ask"),
-                       slides=result.get("slides"), action=result.get("action"), image=result.get("image"))
+                       slides=result.get("slides"), action=result.get("action"), image=result.get("image"),
+                       howto=result["howto"])
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
 
@@ -1139,6 +1145,17 @@ def attach():
     memory.add_message(cid, "Bot", text, source="file", agent="files")
     return jsonify({"conversation_id": cid, "answer": text, "agent": "files", "source": "file",
                     "file": {"id": doc["id"], "name": doc["name"], "words": doc["words"]}})
+
+
+@app.post("/api/progress")
+def progress():
+    """Which steps of a how-to are done, so your place is kept (and is the same on your phone)."""
+    data = request.get_json(silent=True) or {}
+    done, at = data.get("done"), data.get("at")
+    if not (isinstance(done, list) and len(done) <= 40 and all(type(i) is int and 0 <= i < 40 for i in [*done, at])):
+        return jsonify({"error": "That isn't a place in the steps."}), 400
+    ok = memory.set_progress(str(data.get("conversation_id")), g.uid, str(data.get("id")), {"done": sorted(set(done)), "at": at})
+    return jsonify({"ok": True}) if ok else (jsonify({"error": "Message not found"}), 404)
 
 
 @app.post("/api/feedback")

@@ -94,6 +94,21 @@ def set_rating(cid, entry_id, rating):
         _save(data)
 
 
+def set_progress(cid, owner, entry_id, progress):
+    """Your place in a how-to answer. False when that message isn't yours."""
+    with _lock:
+        data = _load()
+        convo = data.get(cid)
+        if not convo or convo.get("owner") != owner:
+            return False
+        for m in convo["messages"]:
+            if m.get("id") == entry_id:
+                m["progress"] = progress
+                _save(data)
+                return True
+    return False
+
+
 def history(cid, turns=4):
     convo = get_conversation(cid)
     return convo["messages"][-turns:] if convo else []

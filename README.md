@@ -311,6 +311,17 @@ The VM can't see your files or use any network, and it's limited to 3 GB of memo
 It can't run Roblox Studio, but it can check Luau for typing mistakes. All of this works only on the computer running Neural, never from
 your phone, and hosted copies have it off (`NEURAL_RUN_CODE=0`). Check it with `python test_box.py`.
 
+## ✅ Steps
+
+Ask how to do something and the answer comes as steps, one big one at a time.
+
+- **Done, next step** moves on. Your place is saved with the chat, on every device.
+- **I'm stuck** asks about the step you're on. Anything you type also tells Neural which step that is.
+- Click any step to open it. **Show it all at once** gives the whole answer, and **Do it step by step** turns another numbered list into steps.
+- "About 3 minutes left" shows only when the model gave a time for every step. It's the model's guess.
+
+The icons on the left are new chat, chats, notebooks, terminal, classes, agents, settings and quit.
+
 ## 🎨 Colors
 
 **Settings → Colors** has six looks: Graphite, Mono, Ocean, Forest, Rose and Ember. Each is a few grays and one accent. They're in `static/looks.css`.
