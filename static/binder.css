@@ -1,34 +1,34 @@
 /* The binder look: tabs along the top, one sheet under them. Used by Notebooks and Terminal. */
 @font-face { font-family: "Onest"; src: url("/static/vendor/onest.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-html { --amber: #FFB648; --coral: #FF6B4A; --grad: linear-gradient(90deg, var(--amber), var(--coral)); --ink: #14181C; }
-html[data-theme="dark"] { --desk: #101316; --sheet: #1B1F24; --leaf: #161A1E; --raise: #262B32; --raise2: #363D46; --words: #E8EBEE; --quiet: #A3ADB8; }
-html[data-theme="light"] { --desk: #DDE3E8; --sheet: #FFFFFF; --leaf: #F4F6F8; --raise: #ECF0F3; --raise2: #DCE2E8; --words: #14202E; --quiet: #55616E; }
+html { --amber: var(--k-accent); --grad: linear-gradient(90deg, var(--k-accent), var(--k-accent2)); --ink: var(--k-ink); }
+html[data-theme="dark"] { --desk: var(--k-desk); --sheet: var(--k-sheet); --leaf: var(--k-leaf); --raise: var(--k-raise); --raise2: var(--k-raise2); --words: var(--k-words); --quiet: var(--k-quiet); }
+html[data-theme="light"] { --amber: var(--accentLight); --grad: linear-gradient(90deg, var(--accentLight), var(--accentLight)); --ink: #fff;
+  --desk: #E4E6EA; --sheet: #FFFFFF; --leaf: #F5F6F8; --raise: #EDEFF2; --raise2: #DDE0E5; --words: #15171A; --quiet: #565C65; }
 .binder { height: 100vh; height: 100dvh; display: flex; flex-direction: column; min-width: 0; background: var(--desk); color: var(--words);
   padding: 0 16px 16px; font-family: "Onest", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.bHead { display: flex; align-items: flex-end; gap: 20px; padding-top: 12px; flex: none; min-width: 0; }
-.bName { font-weight: 800; font-size: 24px; line-height: 32px; padding: 0 6px 10px; color: var(--words); text-decoration: none; }
-.bTabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-top: 4px; }
+.bHead { display: flex; align-items: flex-end; gap: 14px; padding-top: 8px; flex: none; min-width: 0; }
+.bName { font-weight: 700; font-size: 19px; line-height: 28px; padding: 0 6px 7px; color: var(--words); text-decoration: none; }
+.bTabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-top: 4px; }
 .bTabs::-webkit-scrollbar { display: none; }
-.bTab { --c: #8FA0B0; flex: 0 0 auto; max-width: 220px; display: flex; align-items: center; min-height: 42px; border: 0; border-radius: 12px 12px 0 0;
-  background: var(--c); color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer; }
+/* Tabs stay quiet: a small dot carries the color, and the open one joins the sheet under it. */
+.bTab { --c: var(--quiet); flex: 0 0 auto; max-width: 230px; display: flex; align-items: center; min-height: 40px; border-radius: 10px 10px 0 0; color: var(--quiet);
+  font-size: 14.5px; font-weight: 600; }
 .bTab > a, .bTab > button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-decoration: none; }
-.bTab .open { flex: 1; min-width: 0; min-height: 42px; padding: 0 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  display: block; line-height: 42px; text-align: left; }
-.bTab .more { flex: none; width: 32px; height: 32px; margin: 0 6px 0 -10px; border-radius: 8px; display: grid; place-items: center; }
-.bTab .more:hover { background: rgba(20, 24, 28, .16); }
-.bTab .more i, .bTab .more svg { width: 18px; height: 18px; }
-.bTab:not(.on):hover { filter: brightness(1.08); }
-.bTab.on, .bTab.on .open { min-height: 50px; line-height: 50px; }
-.bTab.grad { background: var(--grad); }
+.bTab .open { flex: 1; min-width: 0; height: 40px; line-height: 40px; padding: 0 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; }
+.bTab .open::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c); margin-right: 9px; vertical-align: 1px; }
+.bTab.grad .open::before { display: none; }
+.bTab .more { flex: none; width: 28px; height: 28px; margin: 0 6px 0 -8px; padding: 0; border-radius: 7px; display: grid; place-items: center; }
+.bTab .more:hover { background: var(--raise2); }
+.bTab .more i, .bTab .more svg { width: 16px; height: 16px; }
+.bTab:not(.on):hover { background: var(--leaf); color: var(--words); }
+.bTab.on { background: var(--sheet); color: var(--words); }
 .bEnd { display: flex; gap: 5px; flex: none; }
-.bEnd button { min-width: 42px; height: 42px; padding: 0 12px; border: 0; border-radius: 12px 12px 0 0; background: var(--raise); color: var(--words); font: inherit;
+.bEnd { align-self: center; }
+.bEnd button { min-width: 34px; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--quiet); font: inherit;
   font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-.bEnd button:hover { background: var(--raise2); }
+.bEnd button:hover { background: var(--raise); color: var(--words); }
 .bEnd i, .bEnd svg { width: 18px; height: 18px; }
-.bSheet { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border-radius: 12px; overflow: hidden; position: relative;
-  border-top: 10px solid var(--tab, var(--amber)); }
-.bSheet.grad { border-top: 0; }
-.bSheet.grad::before { content: ""; flex: none; height: 10px; background: var(--grad); }
+.bSheet { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; background: var(--sheet); border-radius: 12px; overflow: hidden; position: relative; }
 .binder :focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
 .bTabs :focus-visible, .bEnd :focus-visible { outline-color: var(--words); outline-offset: -4px; }
 @media (max-width: 820px) {

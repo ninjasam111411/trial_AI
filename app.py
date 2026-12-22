@@ -115,7 +115,7 @@ PAIR_PAGE = """<!doctype html><html><head><meta name="viewport" content="width=d
 font:16px system-ui,-apple-system,sans-serif}form{display:grid;gap:14px;padding:28px;border-radius:20px;background:#15161d;
 width:min(340px,86vw);text-align:center}img{width:64px;margin:0 auto}input{font:inherit;font-size:28px;letter-spacing:.4em;
 text-align:center;padding:12px;border-radius:12px;border:1px solid #333;background:#0b0c10;color:#fff}button{font:inherit;
-font-weight:700;padding:12px;border:0;border-radius:12px;background:#FFB648;color:#14181C}.e{color:#f87171}</style></head>
+font-weight:700;padding:12px;border:0;border-radius:12px;background:#8AB4F8;color:#10141C}.e{color:#f87171}</style></head>
 <body><form method="post"><img src="/static/icons/icon.svg" alt=""><b>Neural</b>
 <span>Type the PIN shown on your computer<br><small>(Settings → Use on your phone)</small></span>
 <input name="pin" inputmode="numeric" maxlength="6" autofocus autocomplete="one-time-code">{err}
@@ -233,7 +233,7 @@ def manifest():
     """Lets you install Neural as an app (Chrome/Edge: the install icon in the address bar)."""
     return jsonify({
         "name": "Neural", "short_name": "Neural", "start_url": "/", "scope": "/",
-        "display": "standalone", "background_color": "#14171B", "theme_color": "#14171B",
+        "display": "standalone", "background_color": "#0E0F11", "theme_color": "#0E0F11",
         "description": "A small AI trained from scratch that learns from your chats.",
         "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                   {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -879,7 +879,7 @@ def run_code():
     if box.status()["state"] == "on":  # the test box is on: run it there, sealed off from your files
         try:
             out, code_ = box.run("", 20, code, ["python", "-I", "-"])
-            return jsonify({"stdout": out, "stderr": "", "exit": code_, "where": "test box"})
+            return jsonify({"stdout": out, "stderr": "", "exit": code_, "where": "VM"})
         except box.BoxError as e:
             return jsonify({"error": str(e)}), 400
     import tempfile
@@ -974,6 +974,60 @@ def box_do(what):
     except box.BoxError as e:
         return jsonify({"error": str(e)}), 400
     return jsonify(box.status())
+
+
+SCREENS = {}   # links to the VM's screen that are open now
+
+
+@app.route("/api/box/screen/<sid>", methods=["GET", "POST"])
+def box_screen(sid):
+    """The VM's screen. The page reads one long answer, and sends the mouse and keys as small posts."""
+    if (no := my_computer_only()):
+        return no
+    if request.method == "POST":
+        p = SCREENS.get(sid)
+        try:
+            p.stdin.write(request.get_data())
+            return "", 204
+        except (AttributeError, OSError, ValueError):
+            return jsonify({"error": "The screen is closed."}), 404
+    try:
+        p = box.screen()
+    except box.BoxError as e:
+        return jsonify({"error": str(e)}), 400
+    SCREENS[sid] = p
+
+    def out():
+        try:
+            while (part := p.stdout.read(65536)):
+                yield part
+        finally:
+            SCREENS.pop(sid, None)
+            p.kill()
+            p.wait()
+    r = Response(out(), mimetype="application/octet-stream", headers={"Cache-Control": "no-store"})
+    r.call_on_close(p.kill)
+    return r
+
+
+@app.route("/api/box/files", methods=["GET", "POST"])
+def box_files():
+    """List the VM's files, get one (?name=), or put one in."""
+    if (no := my_computer_only()):
+        return no
+    name = request.args.get("name", "")
+    try:
+        if request.method == "POST":
+            data = request.get_data()
+            if not name or len(data) > 500_000_000:
+                return jsonify({"error": "Files can be up to 500 MB."}), 400
+            box.put(name, data)
+        elif name:
+            return Response(box.fetch(name), mimetype="application/octet-stream",
+                            headers={"X-Content-Type-Options": "nosniff", "Content-Disposition": "attachment"})
+        return jsonify({"files": box.files()})
+    except (box.BoxError, subprocess.TimeoutExpired) as e:
+        return jsonify({"error": str(e)}), 400
 
 
 @app.get("/api/box/models")

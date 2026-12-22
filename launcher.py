@@ -3,6 +3,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 os.chdir(Path(__file__).resolve().parent)
@@ -43,12 +44,100 @@ def rollback_if_update_broke_startup():
         return False
 
 
-while True:
-    code = subprocess.call([sys.executable, "app.py"], env=env)
-    if code not in (0, 3) and rollback_if_update_broke_startup():
-        env["NEURAL_RESTARTED"] = "1"
-        continue
-    if code != 3:          # 3 means "restart me" (after an update)
-        sys.exit(code)
-    print("\n  Neural updated - restarting...\n")
-    env["NEURAL_RESTARTED"] = "1"  # don't open a second browser tab
+PORT = int(os.environ.get("PORT", 5000))
+URL = f"http://127.0.0.1:{PORT}"
+APART = {"creationflags": 0x200} if os.name == "nt" else {"start_new_session": True}  # Ctrl+C stops an answer, not the app
+
+
+def app_is_up():
+    import urllib.request
+    try:
+        with urllib.request.urlopen(URL + "/manifest.webmanifest", timeout=2) as r:
+            return b'"Neural"' in r.read()
+    except OSError:
+        return False
+
+
+def tail(path, lines=12):
+    try:
+        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
+    except OSError:
+        return ""
+
+
+def quiet_run():
+    """No terminal to type in (the desktop icon, or a server): just the app."""
+    while True:
+        p = subprocess.Popen([sys.executable, "app.py"], env=env)
+        if services:
+            services.own(p)
+        code = p.wait()
+        if code not in (0, 3) and rollback_if_update_broke_startup():
+            env["NEURAL_RESTARTED"] = "1"
+            continue
+        if code != 3:          # 3 means "restart me" (after an update)
+            return code
+        print("\n  Neural updated - restarting...\n")
+        env["NEURAL_RESTARTED"] = "1"  # don't open a second browser tab
+
+
+def one_terminal():
+    """The app runs behind this terminal, and you can talk to Neural right here. Closing it ends everything."""
+    import signal
+    import threading
+    log_file = SAVE / "neural.log"
+    signal.signal(signal.SIGINT, lambda *a: None)   # Ctrl+C belongs to the chat below
+    print("\n  Neural is starting. This one window runs everything.\n")
+    say = lambda name, text: print(f"  {name:<8}{text}", flush=True)
+    vm = []
+    if services:
+        say("Models", services.start_ollama())
+        threading.Thread(target=lambda: vm.append(services.start_docker()), daemon=True).start()
+    env["PYTHONUNBUFFERED"] = "1"
+    while True:
+        with open(log_file, "w", encoding="utf-8") as log:
+            app = subprocess.Popen([sys.executable, "app.py"], env=env, stdin=subprocess.DEVNULL, stdout=log,
+                                   stderr=subprocess.STDOUT, **APART)
+        if services:
+            services.own(app)
+        while app.poll() is None and not app_is_up():
+            time.sleep(0.4)
+        if app.poll() is None:
+            say("App", URL)
+            say("VM", vm[0] if vm else "starting")
+            print("\n  Type here, or use the window. /exit ends all of it.\n", flush=True)
+            chat = subprocess.Popen([sys.executable, "neural_cli.py"], env={**env, "NEURAL_ONE_TERMINAL": "1"})
+            while app.poll() is None and chat.poll() is None:
+                time.sleep(0.3)
+            if app.poll() is None:      # you typed /exit
+                app.kill()
+                print("\n  Closing Neural, the VM, and what they started.")
+                return 0
+            chat.kill()
+            chat.wait()
+        code = app.wait()
+        if code == 0:
+            print("\n  Neural is closed.")
+            return 0
+        if code == 3 or rollback_if_update_broke_startup():
+            print("\n\n  Neural updated. Starting it again.\n")
+            env["NEURAL_RESTARTED"] = "1"
+            continue
+        print("\n\n  Neural stopped because of a problem. The last lines:\n\n" + tail(log_file))
+        return code
+
+
+services = None
+if __name__ == "__main__":
+    try:
+        if not os.environ.get("HOST"):      # (a hosted server looks after its own programs)
+            import services as _services
+            services = _services.Services()
+    except Exception as e:  # noqa: BLE001
+        print(f"  Couldn't start the helper programs ({e}). Neural still works.")
+    if sys.stdin and sys.stdin.isatty() and sys.stdout.isatty() and os.environ.get("NEURAL_TERMINAL") != "0":
+        sys.exit(one_terminal())
+    if services:
+        import threading
+        threading.Thread(target=lambda: (services.start_ollama(), services.start_docker()), daemon=True).start()
+    sys.exit(quiet_run())

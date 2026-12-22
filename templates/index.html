@@ -4,10 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Neural</title>
-  <meta name="theme-color" content="#14171B">
+  <meta name="theme-color" content="#0E0F11">
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/icon.svg') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-180.png') }}">
   <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/static/looks.js"></script>
+  <link rel="stylesheet" href="/static/looks.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -167,6 +169,10 @@
       <div class="settings-row">
         <span><b>Appearance</b><br><span class="muted small">Switch between dark and light.</span></span>
         <button id="theme" class="ghost" type="button">Light mode</button>
+      </div>
+      <div>
+        <b>Colors</b><br><span class="muted small">Changes every page right away.</span>
+        <div id="looks"></div>
       </div>
       <div class="settings-row phone-row">
         <span><b>📱 Use on your phone</b><br><span class="muted small">Open Neural on your phone on the same Wi-Fi. A PIN keeps

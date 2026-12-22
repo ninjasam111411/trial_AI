@@ -284,27 +284,36 @@ commands, so save your place before a big job. **Ctrl+C** stops it. `/mcp add NA
 
 Check it without Ollama or Studio: `python test_cli.py`.
 
-## 🪟 The Neural app (Windows)
+## 🖥️ One window runs everything
 
-Neural puts an icon on your desktop and in the Start menu the first time it runs. Double-click it: no black window, and Neural opens
-in a window of its own. Closing the window leaves Neural running, so it opens fast next time. **Quit Neural** in the sidebar stops it.
-The window uses your normal browser (Chrome, Edge or Brave), so your chats are the same. If something goes wrong, look in
-`saved/neural.log`. To get a normal browser tab instead, set `NEURAL_WINDOW=0`.
+Open `start.bat` (Windows) or `start.command` (Mac). That one terminal starts the app, Ollama and Docker, with no other windows to manage.
 
-## 🧪 Terminal page and test box
+- Type to Neural right there, or use the app window that opens.
+- `/exit`, **Quit Neural** in the app, or closing the terminal ends all of it: the app, the VM, and Ollama and Docker if Neural started them.
+  If they were already running before, or another container is running, they're left on.
+- `/app` opens the window again, `/log` shows the app's messages, `/help` lists the rest.
+- Set `NEURAL_TERMINAL=0` for the old plain window, `NEURAL_DOCKER=0` to leave Docker alone, `NEURAL_WINDOW=0` for a normal browser tab.
+
+On Windows there's also a Neural icon on the desktop that does the same with no terminal.
+
+## 🧪 Terminal page and VM
 
 **Terminal** in the sidebar opens real terminals (PowerShell on Windows, zsh or bash on Mac). Only you type in them.
 
-The **test box** is a small sealed Linux computer where Neural writes code, runs it, reads the errors and fixes them.
+The **VM** is a small sealed Linux computer with its own screen. Neural writes code there, runs it, reads the errors and fixes them.
 
-1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
-2. On the Terminal page, press **Set up the test box** (about 1 GB, needs internet once).
-3. Ask on the right: `make a function that checks for palindromes, and test it`. Needs an Ollama model that supports tools.
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) once.
+2. On the Terminal page, press **Set up the VM** (about 1.5 GB, needs internet once).
+3. Ask on the right: `make a snake game and run it`. Needs an Ollama model that supports tools.
 
-The box can't see your files or use any network, and it's limited to 2 GB of memory and 2 processor cores. Reset or Turn off wipes it.
-When it's on, the **Run** button on Python code uses it too, and so does Neural in the terminal (`/box`). It can't run Roblox Studio,
-but it can check Luau for typing mistakes. Terminals only work on the computer running Neural, never from your phone.
-Hosted copies have them off (`NEURAL_RUN_CODE=0`). Check it all with `python test_box.py`.
+**VM screen** shows its desktop live. You can click and type in it, open it in its own window, and move files in and out with **Files**.
+The VM can't see your files or use any network, and it's limited to 3 GB of memory and 2 processor cores. Reset or Turn off wipes it.
+It can't run Roblox Studio, but it can check Luau for typing mistakes. All of this works only on the computer running Neural, never from
+your phone, and hosted copies have it off (`NEURAL_RUN_CODE=0`). Check it with `python test_box.py`.
+
+## 🎨 Colors
+
+**Settings → Colors** has six looks: Graphite, Mono, Ocean, Forest, Rose and Ember. Each is a few grays and one accent. They're in `static/looks.css`.
 
 ## 💭 See the steps
 
@@ -445,6 +454,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `build_dataset.py` | Chat data from knowledge, learned chats and typos |
 | `learning.py`, `memory.py` | Spell checker, ratings, taught answers, saved chats |
 | `data/intents.json` | Built-in knowledge |
+| `services.py` | Starts Ollama and Docker with no windows, and ends them with Neural |
 | `window.py`, `neural_app.pyw` | The app window, the desktop icon and what it starts |
 | `updater.py`, `launcher.py` | Update checks from GitHub, restarting after an update |
 | `Dockerfile` | Runs it as a website |

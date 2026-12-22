@@ -1973,7 +1973,7 @@ const startId = location.hash.slice(1);
 if (startId === "new") newNotebook(); else if (startId) openNotebook(startId); else showHome();
 
 // ---------------------------------------------------------------- the tabs on top (one per notebook)
-const TAB_COLORS = ["#4CC38A", "#DDD04A", "#6AA5F8", "#F08FB0", "#4FC7CF", "#F39A5B", "#A9CF5E", "#E58A8A"];
+const TAB_COLORS = ["#6FBF97", "#C9BC6A", "#7FA9E0", "#D693AC", "#6DB6BD", "#D29C78", "#A3B878", "#C98F8F"];
 // A notebook keeps its color: it gets the least used one the first time it's seen.
 function tabColors(list) {
   const known = lsGet("nbColors", {}), out = {};
@@ -2014,7 +2014,6 @@ async function renderSide() {
   }
   tabs.scrollLeft = at;
   if (mine) {
-    document.documentElement.style.setProperty("--tab", color(here));
     const a = mine.getBoundingClientRect(), b = tabs.getBoundingClientRect();
     if (a.left < b.left) tabs.scrollLeft += a.left - b.left - 40;
     else if (a.right > b.right) tabs.scrollLeft += a.right - b.right + 40;

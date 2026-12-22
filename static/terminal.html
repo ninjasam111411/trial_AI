@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Terminal - Neural</title>
 <script>document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("neural-theme") || "dark"; } catch (e) { return "dark"; } })();</script>
+<script src="/static/looks.js"></script>
+<link rel="stylesheet" href="/static/looks.css">
 <link rel="stylesheet" href="/static/vendor/xterm.css">
 <link rel="stylesheet" href="/static/binder.css">
 <link rel="stylesheet" href="/static/terminal.css">
@@ -16,16 +18,24 @@
     <nav id="tabs" class="bTabs" aria-label="Terminals"></nav>
     <div class="bEnd">
       <button id="newPc" type="button" title="Another terminal on this computer">+ <span class="word">Terminal</span></button>
-      <button id="newBox" type="button" title="Another terminal in the test box" hidden>+ <span class="word">Test box</span></button>
+      <button id="newBox" type="button" title="A terminal inside the VM" hidden>+ <span class="word">VM terminal</span></button>
     </div>
   </div>
   <div class="bSheet" id="sheet">
     <div class="cols">
       <section class="screen" aria-label="Terminal">
         <div id="terms"></div>
-        <p id="where" class="where"></p>
+        <div class="under">
+          <p id="where" class="where"></p>
+          <button id="filesBtn" class="quiet" type="button" hidden>Files</button>
+          <button id="popBtn" class="quiet" type="button" hidden>Open in its own window</button>
+        </div>
+        <div id="files" class="files" role="dialog" aria-label="Files in the VM" hidden>
+          <div class="filesHead"><b>Files in the VM</b><label class="quiet">Put a file in<input id="putFile" type="file" class="gone" multiple></label><button id="filesX" class="quiet" type="button">Close</button></div>
+          <div id="fileList"></div>
+        </div>
       </section>
-      <aside class="ai" aria-label="Neural in the test box">
+      <aside class="ai" aria-label="Neural in the VM">
         <div class="aiHead">
           <h1>Build and test</h1>
           <span id="boxState" class="state"></span>

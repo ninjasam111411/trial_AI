@@ -46,7 +46,7 @@ function icon(name, size = 18) {
   return span;
 }
 
-function iconBadge(name, color = "#FFB648", size = 16) {
+function iconBadge(name, color = "#8AB4F8", size = 16) {
   const b = icon(name, size);
   b.className = "ico-badge";
   b.style.setProperty("--c", color);
