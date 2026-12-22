@@ -7,25 +7,28 @@
 <script>document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("neural-theme") || "dark"; } catch (e) { return "dark"; } })();</script>
 <link rel="stylesheet" href="/static/notebooks.css">
 <link rel="stylesheet" href="/static/notebooks-neural.css">
+<link rel="stylesheet" href="/static/binder.css">
+<link rel="stylesheet" href="/static/notebooks-binder.css">
 </head>
 <body>
 <div id="nbApp">
-<!-- Same sidebar as Neural's chat: your notebooks are listed like chats -->
-<aside id="nbSide">
-  <div class="sideHead">
-    <a class="sideBrand" href="/" title="Back to Neural chat"><img src="/static/icons/icon.svg" alt="" width="28" height="28">Neural</a>
-  </div>
-  <button id="sideNew" class="sideNew" type="button"><i data-i="plus"></i>New notebook</button>
-  <input id="sideSearch" class="sideSearch" placeholder="Search notebooks">
-  <div class="sideLabel">Notebooks</div>
+<!-- All notebooks, with search. Opens from the "All" tab. -->
+<aside id="nbSide" aria-label="All notebooks">
+  <div class="sideHead"><b>All notebooks</b><button id="sideX" class="iconBtn" type="button" title="Close"><i data-i="close"></i></button></div>
+  <input id="sideSearch" class="sideSearch" placeholder="Search notebooks" aria-label="Search notebooks">
   <nav id="sideList"></nav>
-  <div class="sideBottom">
-    <a href="/" class="sideLink"><i data-i="back"></i>Back to chats</a>
-  </div>
 </aside>
-<main id="nbMain">
+<main id="nbMain" class="binder">
+<div class="bHead">
+  <a class="bName" href="/" title="Back to Neural chat">Neural</a>
+  <nav id="nbTabs" class="bTabs" aria-label="Your notebooks"></nav>
+  <div class="bEnd">
+    <button id="tabNew" type="button" title="New notebook" aria-label="New notebook"><i data-i="plus"></i></button>
+    <button id="tabAll" type="button" title="All notebooks"><i data-i="list"></i><span class="word">All</span></button>
+  </div>
+</div>
+<div id="sheet" class="bSheet">
 <header id="top">
-  <a class="topBrand" href="/" title="Back to Neural chat"><img src="/static/icons/icon.svg" alt="" width="28" height="28">Neural</a>
   <button id="homeBtn" class="logo" type="button" title="All notebooks"><span class="logoMark"></span></button>
   <a href="/" class="backChat" title="Back to Neural chat">Neural</a>
   <span id="nbTitle" class="nbTitle" contenteditable="true" spellcheck="false" hidden></span>
@@ -121,6 +124,7 @@
     <div class="rail"><button class="iconBtn" data-expand="studioPane" type="button" title="Studio"><i data-i="spark"></i></button></div>
   </div>
 </section>
+</div>
 
 <!-- dialog -->
 <div id="dialog" class="modal" hidden>

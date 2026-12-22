@@ -25,6 +25,8 @@ import uuid
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
 import aboutme
+import box
+import boxagent
 import classes
 import cloud
 import files
@@ -33,11 +35,13 @@ import humanizer
 import mcp_chat
 import mcp_client
 import memory
+import neural_cli
 import planner
 import research
 import screen
 import slides
 import smart
+import terminal
 import ultron
 import updater
 try:  # Notebooks (NotebookLM-style research, runs on Ollama); Neural still works if it can't load
@@ -107,7 +111,7 @@ PAIR_PAGE = """<!doctype html><html><head><meta name="viewport" content="width=d
 font:16px system-ui,-apple-system,sans-serif}form{display:grid;gap:14px;padding:28px;border-radius:20px;background:#15161d;
 width:min(340px,86vw);text-align:center}img{width:64px;margin:0 auto}input{font:inherit;font-size:28px;letter-spacing:.4em;
 text-align:center;padding:12px;border-radius:12px;border:1px solid #333;background:#0b0c10;color:#fff}button{font:inherit;
-font-weight:700;padding:12px;border:0;border-radius:12px;background:#7c6cff;color:#fff}.e{color:#f87171}</style></head>
+font-weight:700;padding:12px;border:0;border-radius:12px;background:#FFB648;color:#14181C}.e{color:#f87171}</style></head>
 <body><form method="post"><img src="/static/icons/icon.svg" alt=""><b>Neural</b>
 <span>Type the PIN shown on your computer<br><small>(Settings → Use on your phone)</small></span>
 <input name="pin" inputmode="numeric" maxlength="6" autofocus autocomplete="one-time-code">{err}
@@ -225,7 +229,7 @@ def manifest():
     """Lets you install Neural as an app (Chrome/Edge: the install icon in the address bar)."""
     return jsonify({
         "name": "Neural", "short_name": "Neural", "start_url": "/", "scope": "/",
-        "display": "standalone", "background_color": "#0b0c10", "theme_color": "#0b0c10",
+        "display": "standalone", "background_color": "#14171B", "theme_color": "#14171B",
         "description": "A small AI trained from scratch that learns from your chats.",
         "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                   {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -868,6 +872,12 @@ def run_code():
     code = str((request.get_json(silent=True) or {}).get("code", ""))
     if not code.strip() or len(code) > 20000:
         return jsonify({"error": "Nothing to run (or the code is too long)."}), 400
+    if box.status()["state"] == "on":  # the test box is on: run it there, sealed off from your files
+        try:
+            out, code_ = box.run("", 20, code, ["python", "-I", "-"])
+            return jsonify({"stdout": out, "stderr": "", "exit": code_, "where": "test box"})
+        except box.BoxError as e:
+            return jsonify({"error": str(e)}), 400
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         try:
@@ -879,6 +889,142 @@ def run_code():
             out, err, code_ = (e.stdout or "") if isinstance(e.stdout, str) else "", \
                 "Stopped: the code ran longer than 10 seconds.", -1
     return jsonify({"stdout": out[-20000:], "stderr": err[-8000:], "exit": code_})
+
+
+# ---- ⌨️ Terminal and 🧪 test box ---------------------------------------------
+BOX_AGENT = {"agent": None, "busy": threading.Lock(), "stop": threading.Event()}
+
+
+def my_computer_only():
+    """A terminal can do anything you can, so be strict: this computer, Neural's own page, nobody else.
+    The custom header stops other websites, the Host check stops fake addresses that point here."""
+    host = request.host.rsplit(":", 1)[0].strip("[]")
+    ok = (RUN_CODE and request.remote_addr in LOCAL_ADDRS and host in ("127.0.0.1", "localhost", "::1")
+          and request.headers.get("X-Neural") == "1" and is_admin()
+          and not any(h in request.headers for h in ("X-Forwarded-For", "X-Forwarded-Host", "Forwarded")))
+    return None if ok else (jsonify({"error": "The terminal only works on the computer running Neural."}), 403)
+
+
+def _lines(gen):
+    """Send things to the page one line at a time, as they happen."""
+    return Response((json.dumps(x) + "\n" for x in gen), mimetype="application/x-ndjson",
+                    headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+@app.get("/terminal")
+def terminal_page():
+    resp = app.send_static_file("terminal.html")
+    resp.headers["X-Frame-Options"] = "DENY"      # no other site can put your terminal inside its page
+    return resp
+
+
+@app.get("/api/term")
+def term_list():
+    if (no := my_computer_only()):
+        return no
+    return jsonify({"open": [{"id": s.id, "kind": s.kind} for s in list(terminal.sessions.values())], "box": box.status()})
+
+
+@app.post("/api/term")
+def term_open():
+    if (no := my_computer_only()):
+        return no
+    d = request.get_json(silent=True) or {}
+    try:
+        s = terminal.open_one(d.get("kind"), d.get("cols"), d.get("rows"))
+    except (terminal.TerminalError, box.BoxError) as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"id": s.id, "kind": s.kind})
+
+
+@app.route("/api/term/<tid>", methods=["GET", "POST", "DELETE"])
+def term_one(tid):
+    if (no := my_computer_only()):
+        return no
+    s = terminal.sessions.get(tid)
+    if not s:
+        return jsonify({"error": "That terminal is closed."}), 404
+    if request.method == "GET":
+        return _lines(s.listen())
+    if request.method == "DELETE":
+        s.pty.close()
+        return jsonify({"ok": True})
+    d = request.get_json(silent=True) or {}
+    try:
+        if "cols" in d:
+            s.pty.resize(*terminal.size(d["cols"], d.get("rows")))
+        if d.get("text"):
+            s.pty.write(str(d["text"]))
+    except Exception:  # noqa: BLE001
+        return jsonify({"error": "That terminal is closed."}), 404
+    return jsonify({"ok": True})
+
+
+@app.post("/api/box/<what>")
+def box_do(what):
+    if (no := my_computer_only()):
+        return no
+    try:
+        if what in ("setup", "start", "stop", "reset"):
+            getattr(box, what)()
+    except box.BoxError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify(box.status())
+
+
+@app.get("/api/box/models")
+def box_models():
+    if (no := my_computer_only()):
+        return no
+    try:
+        return jsonify({"models": neural_cli.list_models(), "picked": neural_cli.saved_pick()})
+    except neural_cli.ModelError as e:
+        return jsonify({"models": [], "error": str(e)})
+
+
+@app.post("/api/box/ask")
+def box_ask():
+    """The AI works in the test box. It never gets your own terminal."""
+    if (no := my_computer_only()):
+        return no
+    d = request.get_json(silent=True) or {}
+    text, name = str(d.get("text", "")).strip()[:20000], str(d.get("model", ""))
+    if d.get("new"):
+        BOX_AGENT["agent"] = None
+    if not text:
+        return jsonify({"ok": True})
+    if not box.ready():
+        return jsonify({"error": box.status()["help"] or "Turn on the test box first."}), 400
+    try:
+        model = next((m for m in neural_cli.list_models() if m["name"] == name), None)
+    except neural_cli.ModelError as e:
+        return jsonify({"error": str(e)}), 400
+    if not model:
+        return jsonify({"error": "Pick a model first."}), 400
+    neural_cli.save_pick(name)
+
+    def work():
+        if not BOX_AGENT["busy"].acquire(blocking=False):
+            yield {"error": "It's still working on the last thing. Press Stop first."}
+            return
+        BOX_AGENT["stop"].clear()
+        try:
+            agent = BOX_AGENT["agent"] = BOX_AGENT["agent"] or boxagent.BoxAgent(model)
+            agent.model = model
+            yield from agent.answer(text, BOX_AGENT["stop"].is_set)
+        except Exception as e:  # noqa: BLE001
+            yield {"error": f"Something broke: {type(e).__name__}: {e}"}
+        finally:
+            BOX_AGENT["busy"].release()
+    return _lines(work())
+
+
+@app.post("/api/box/halt")
+def box_halt():
+    if (no := my_computer_only()):
+        return no
+    BOX_AGENT["stop"].set()
+    return jsonify({"ok": True})
 
 
 # ---- Looking things up ---------------------------------------------------

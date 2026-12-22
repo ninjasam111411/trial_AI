@@ -11,3 +11,4 @@ requests
 python-pptx
 peft
 qrcode
+pywinpty; sys_platform == "win32"

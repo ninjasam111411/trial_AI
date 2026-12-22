@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal - Neural</title>
+<script>document.documentElement.dataset.theme = (() => { try { return localStorage.getItem("neural-theme") || "dark"; } catch (e) { return "dark"; } })();</script>
+<link rel="stylesheet" href="/static/vendor/xterm.css">
+<link rel="stylesheet" href="/static/binder.css">
+<link rel="stylesheet" href="/static/terminal.css">
+</head>
+<body>
+<main class="binder">
+  <div class="bHead">
+    <a class="bName" href="/" title="Back to Neural chat">Neural</a>
+    <nav id="tabs" class="bTabs" aria-label="Terminals"></nav>
+    <div class="bEnd">
+      <button id="newPc" type="button" title="Another terminal on this computer">+ <span class="word">Terminal</span></button>
+      <button id="newBox" type="button" title="Another terminal in the test box" hidden>+ <span class="word">Test box</span></button>
+    </div>
+  </div>
+  <div class="bSheet" id="sheet">
+    <div class="cols">
+      <section class="screen" aria-label="Terminal">
+        <div id="terms"></div>
+        <p id="where" class="where"></p>
+      </section>
+      <aside class="ai" aria-label="Neural in the test box">
+        <div class="aiHead">
+          <h1>Build and test</h1>
+          <span id="boxState" class="state"></span>
+          <button id="boxOff" class="quiet" type="button" hidden>Turn off</button>
+          <button id="boxReset" class="quiet" type="button" hidden>Reset</button>
+        </div>
+        <div id="setup" class="setup" hidden></div>
+        <div id="log" class="log" aria-live="polite"></div>
+        <form id="ask">
+          <label class="gone" for="what">What should Neural build and test?</label>
+          <textarea id="what" rows="2" placeholder="Make a Python function that checks if a word is a palindrome, and test it"></textarea>
+          <div class="askRow">
+            <label class="gone" for="model">Model</label>
+            <select id="model"></select>
+            <button id="fresh" class="quiet" type="button">New</button>
+            <button id="go" class="go" type="submit">Ask</button>
+          </div>
+        </form>
+      </aside>
+    </div>
+  </div>
+</main>
+<script src="/static/vendor/xterm.js"></script>
+<script src="/static/vendor/xterm-fit.js"></script>
+<script src="/static/code.js"></script>
+<script src="/static/terminal.js"></script>
+</body>
+</html>

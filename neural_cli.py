@@ -19,6 +19,7 @@ import time
 
 import requests
 
+import box as testbox
 from base_model import ThinkFilter
 from config import SAVE_DIR
 from mcp_client import MCPError, MCPManager
@@ -108,8 +109,8 @@ def save_pick(name):
     PICK_FILE.write_text(json.dumps({"model": name}), encoding="utf-8")
 
 
-def stream_chat(model, messages, tools, think):
-    """Yields what Ollama sends. Runs in a thread so Ctrl+C works right away, on Windows too."""
+def stream_chat(model, messages, tools, think, beat=False):
+    """Yields what Ollama sends (with beat, also {} now and then while waiting). Runs in a thread so Ctrl+C works right away, on Windows too."""
     body = {"model": model, "messages": messages, "stream": True, "keep_alive": "15m",
             "options": {"num_ctx": CONTEXT, "num_predict": 6000, "temperature": 0.4}}
     if tools:
@@ -145,6 +146,8 @@ def stream_chat(model, messages, tools, think):
             try:
                 item = box.get(timeout=0.2)
             except queue.Empty:
+                if beat:
+                    yield {}
                 continue
             if item is None:
                 return
@@ -179,7 +182,24 @@ def calls_in_text(text, names):
     return found
 
 
+def read_calls(calls, text, names):
+    """Tool calls in one tidy shape, whichever way the model wrote them."""
+    out = []
+    for c in calls:
+        f = c.get("function") or {}
+        args = f.get("arguments")
+        if isinstance(args, str):
+            try:
+                args = json.loads(args, strict=False)
+            except ValueError:
+                args = {}
+        out.append({"function": {"name": f.get("name", ""), "arguments": args if isinstance(args, dict) else {}}})
+    return out or calls_in_text(text, names)
+
+
 # ---------- the tools ----------
+
+BOX = "Test box"        # (MCP server names can't have a space, so this can't be mistaken for one)
 
 # A small model gets lost in 40 tools, so it starts with these. /tools adds the others.
 ROBLOX_CORE = ("get_best_practices", "search_game_tree", "inspect_instance", "script_read", "script_grep",
@@ -224,6 +244,8 @@ def is_roblox(name):
 
 def why_ask(server, tool, args):
     """Why the person should be asked first, or "" when it's fine to just do it."""
+    if server == BOX:                   # sealed off: it can't reach your files or the internet
+        return ""
     if not is_roblox(server):
         return f"uses {server}"
     if tool == "insert_asset":
@@ -271,6 +293,7 @@ class Toolbox:
 
     def __init__(self, manager):
         self.m, self.extra, self.studio, self.always = manager, set(), None, set()
+        self.testbox = False
 
     def connect(self):
         """Connect everything at once. Returns [(name, error or "")]."""
@@ -328,6 +351,8 @@ class Toolbox:
             order += [n for n in tools if n in self.extra and n not in order]
             for n in order:
                 out[n if n not in out else f"{server}__{n}"] = (server, tools[n])
+        if self.testbox:
+            out.update({t["name"]: (BOX, t) for t in testbox.TOOLS})
         return out
 
     def schemas(self):
@@ -378,7 +403,7 @@ class Toolbox:
 
         def work():
             try:
-                box.put(self.m.call(server, tool, args))
+                box.put(testbox.call_tool(tool, args) if server == BOX else self.m.call(server, tool, args))
             except MCPError as e:
                 box.put((str(e), True))
             except Exception as e:  # a server that died mid-call
@@ -412,6 +437,10 @@ You build Roblox games in the Studio window that is open now. For every job:
 5. When you're done, Neural playtests by itself and gives you any errors. Read the script, fix the cause, and finish.
 If a tool fails, read the error and change something. Don't repeat the same call."""
 
+BOX_PROMPT = """
+You also have a test box: a sealed Linux computer with Python, Node, gcc and luau, and no internet. Use box_write and box_run
+to try code before you hand it over. The person can't see its files, so put finished code in your answer. It can't run Roblox."""
+
 
 class Agent:
     def __init__(self, box, model):
@@ -421,7 +450,8 @@ class Agent:
     # ----- context -----
 
     def system(self):
-        return {"role": "system", "content": PROMPT + (ROBLOX_PROMPT if self.box.roblox() and self.box.studio else "")}
+        return {"role": "system", "content": PROMPT + (ROBLOX_PROMPT if self.box.roblox() and self.box.studio else "") +
+                (BOX_PROMPT if self.box.testbox else "")}
 
     def fit(self, tools):
         """Keep the talk inside the model's memory: shorten old tool results, then drop the oldest turns."""
@@ -491,17 +521,7 @@ class Agent:
         if thinking:
             print(dim(f"(thought for {time.time() - started:.0f}s)"))
         text = filt.answer.strip()
-        fixed = []
-        for c in calls:
-            f = c.get("function") or {}
-            args = f.get("arguments")
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args, strict=False)
-                except ValueError:
-                    args = {}
-            fixed.append({"function": {"name": f.get("name", ""), "arguments": args if isinstance(args, dict) else {}}})
-        fixed = fixed or calls_in_text(text, self.box.names())
+        fixed = read_calls(calls, text, self.box.names())
         msg = {"role": "assistant", "content": text}
         if thinking and fixed:
             msg["thinking"] = thinking
@@ -530,6 +550,8 @@ class Agent:
     def label(self, tool, args):
         if tool == "multi_edit":
             what = args.get("file_path", "")
+        elif tool == "box_write":
+            what = str(args.get("path", ""))
         elif tool == "execute_luau":
             what = next((ln.strip() for ln in str(args.get("code", "")).splitlines() if ln.strip()), "")
         else:
@@ -688,6 +710,7 @@ HELP = """
   /mcp add NAME COMMAND    add one, like: /mcp add files npx -y some-mcp-server
   /mcp remove NAME    remove one
   /tools              every tool; /tools NAME turns one more on
+  /box                the test box, a sealed computer where it tries code (/box setup, /box reset, /box off)
   /new                start over with an empty chat
   /exit               close Neural
   Ctrl+C              stop what it's doing
@@ -742,6 +765,33 @@ def mcp_command(box, words):
             print("  None yet.\n" + STUDIO_HELP)
 
 
+def box_command(box, words):
+    what = words[0] if words else ""
+    try:
+        if what == "reset":
+            testbox.reset()
+        elif what == "off":
+            testbox.stop()
+            box.testbox = False
+            print("The test box is off, and its files are gone.")
+            return
+        elif what == "setup" and testbox.status()["state"] == "not_built":
+            testbox.setup()
+            print("Setting up the test box. About 1 GB, once.")
+            last = ""
+            while testbox.job["running"]:
+                time.sleep(0.5)
+                if testbox.job["log"] and testbox.job["log"][-1] != last:
+                    last = testbox.job["log"][-1]
+                    print(dim("  " + clean(last)[:110]))
+    except testbox.BoxError as e:
+        print(red(str(e)))
+    box.testbox = testbox.ready()
+    st = testbox.status()
+    print(green("The test box is on.") if box.testbox else amber("The test box isn't ready. ") + clean(st["help"]) +
+          ("\n  Then type /box setup" if st["state"] != "docker_off" else "\n  Then type /box"))
+
+
 def tools_command(box, words):
     on = box.names()
     if words:
@@ -771,6 +821,8 @@ def main():
     print(f"{green('Model: ')}{clean(model['name'])}")
     box = Toolbox(MCPManager())
     show_connections(box, box.connect())
+    box.testbox = testbox.ready()
+    print(green("Test box: ") + ("on" if box.testbox else dim("off. /box turns it on")))
     agent = Agent(box, model)
     if one_job:
         agent.run(one_job)
@@ -796,6 +848,8 @@ def main():
                 show_connections(box, box.connect())
             elif words[0] == "/mcp":
                 mcp_command(box, words[1:])
+            elif words[0] == "/box":
+                box_command(box, words[1:])
             elif words[0] == "/tools":
                 tools_command(box, words[1:])
             elif words[0] == "/new":

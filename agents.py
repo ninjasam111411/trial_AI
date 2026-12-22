@@ -10,7 +10,7 @@ To add an agent: add an entry to AGENTS below with the packs/tags it owns.
 """
 
 AGENTS = [
-    {"id": "neural", "name": "Neural", "emoji": "🧠", "color": "#7c5cff",
+    {"id": "neural", "name": "Neural", "emoji": "🧠", "color": "#FFB648",
      "about": "The main agent. Reads your question, calls the right specialists, and writes when no one knows."},
     {"id": "english", "name": "English", "emoji": "📚", "color": "#f472b6",
      "about": "Grammar, writing, essays, reading skills, poetry and literature.",

@@ -284,6 +284,21 @@ commands, so save your place before a big job. **Ctrl+C** stops it. `/mcp add NA
 
 Check it without Ollama or Studio: `python test_cli.py`.
 
+## 🧪 Terminal page and test box
+
+**Terminal** in the sidebar opens real terminals (PowerShell on Windows, zsh or bash on Mac). Only you type in them.
+
+The **test box** is a small sealed Linux computer where Neural writes code, runs it, reads the errors and fixes them.
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and open it once.
+2. On the Terminal page, press **Set up the test box** (about 1 GB, needs internet once).
+3. Ask on the right: `make a function that checks for palindromes, and test it`. Needs an Ollama model that supports tools.
+
+The box can't see your files or use any network, and it's limited to 2 GB of memory and 2 processor cores. Reset or Turn off wipes it.
+When it's on, the **Run** button on Python code uses it too, and so does Neural in the terminal (`/box`). It can't run Roblox Studio,
+but it can check Luau for typing mistakes. Terminals only work on the computer running Neural, never from your phone.
+Hosted copies have them off (`NEURAL_RUN_CODE=0`). Check it all with `python test_box.py`.
+
 ## 💭 See the steps
 
 Click **Thought for 12s** (or **See the steps**) above any answer to see what Neural did: what it read, what it looked up, the exact
@@ -415,6 +430,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `research.py` | Looking up unknown questions on Wikipedia and getting back to you |
 | `mcp_server.py`, `mcp_client.py` | Neural as an MCP server, and connecting other MCP servers |
 | `neural_cli.py` | Neural in the terminal, building with MCP tools |
+| `terminal.py`, `box.py`, `boxagent.py` | The Terminal page, the test box, and the AI that works in it |
 | `model.py` | The transformer (RoPE, SwiGLU, RMSNorm, KV cache) and size presets |
 | `tokenizer.py` | Neural's own byte-level BPE tokenizer |
 | `train.py` | Pretraining and chat training (`--resume` keeps learning) |
