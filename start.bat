@@ -12,5 +12,5 @@ if errorlevel 1 (
   .venv\Scripts\python -m pip install -r requirements.txt
 )
 .venv\Scripts\python launcher.py
-pause
+if errorlevel 1 pause
 exit /b

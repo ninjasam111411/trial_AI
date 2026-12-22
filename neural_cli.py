@@ -20,6 +20,7 @@ import time
 import requests
 
 import box as testbox
+import window
 from base_model import ThinkFilter
 from config import SAVE_DIR
 from mcp_client import MCPError, MCPManager
@@ -45,7 +46,7 @@ def paint(text, code):
     return f"\033[{code}m{text}\033[0m" if COLOR else text
 
 
-def amber(t): return paint(t, "38;5;215")
+def amber(t): return paint(t, "38;5;111")
 def dim(t): return paint(t, "38;5;245")
 def green(t): return paint(t, "38;5;78")
 def red(t): return paint(t, "38;5;203")
@@ -710,8 +711,10 @@ HELP = """
   /mcp add NAME COMMAND    add one, like: /mcp add files npx -y some-mcp-server
   /mcp remove NAME    remove one
   /tools              every tool; /tools NAME turns one more on
-  /box                the test box, a sealed computer where it tries code (/box setup, /box reset, /box off)
+  /box                the VM, a sealed computer where it tries code (/box setup, /box reset, /box off)
   /new                start over with an empty chat
+  /app                open the Neural window
+  /log                the app's last messages
   /exit               close Neural
   Ctrl+C              stop what it's doing
 """
@@ -773,11 +776,11 @@ def box_command(box, words):
         elif what == "off":
             testbox.stop()
             box.testbox = False
-            print("The test box is off, and its files are gone.")
+            print("The VM is off, and its files are gone.")
             return
         elif what == "setup" and testbox.status()["state"] == "not_built":
             testbox.setup()
-            print("Setting up the test box. About 1 GB, once.")
+            print("Setting up the VM. About 1.5 GB, once.")
             last = ""
             while testbox.job["running"]:
                 time.sleep(0.5)
@@ -788,7 +791,7 @@ def box_command(box, words):
         print(red(str(e)))
     box.testbox = testbox.ready()
     st = testbox.status()
-    print(green("The test box is on.") if box.testbox else amber("The test box isn't ready. ") + clean(st["help"]) +
+    print(green("The VM is on.") if box.testbox else amber("The VM isn't ready. ") + clean(st["help"]) +
           ("\n  Then type /box setup" if st["state"] != "docker_off" else "\n  Then type /box"))
 
 
@@ -812,17 +815,26 @@ def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     one_job = " ".join(sys.argv[1:]).strip()
-    print(bold(amber("Neural")) + dim("  terminal. /help for commands, Ctrl+C to stop"))
+    together = os.environ.get("NEURAL_ONE_TERMINAL") == "1"     # start.bat runs the app behind this chat
+    if not together:
+        print(bold(amber("Neural")) + dim("  terminal. /help for commands, Ctrl+C to stop"))
+    model = None
     try:
         model = pick_model()
+        print(f"{green('Model: ')}{clean(model['name'])}")
     except ModelError as e:
         print(red(str(e)))
-        return 1
-    print(f"{green('Model: ')}{clean(model['name'])}")
+        if not together:
+            return 1
     box = Toolbox(MCPManager())
-    show_connections(box, box.connect())
-    box.testbox = testbox.ready()
-    print(green("Test box: ") + ("on" if box.testbox else dim("off. /box turns it on")))
+    results = box.connect()
+    if together and not box.roblox():
+        print(dim("Roblox Studio isn't open. To build games, open it and type /connect"))
+    else:
+        show_connections(box, results)
+    if not together:
+        box.testbox = testbox.ready()
+        print(green("VM: ") + ("on" if box.testbox else dim("off. /box turns it on")))
     agent = Agent(box, model)
     if one_job:
         agent.run(one_job)
@@ -831,7 +843,7 @@ def main():
         try:
             line = ask_line("\n" + bold(amber("You: ")))
         except KeyboardInterrupt:
-            print(dim("\nType /exit to close Neural."))
+            print(dim("\nType /exit to close Neural and everything it started."))
             continue
         if line is None or line.lower() in ("/exit", "/quit", "exit", "quit"):
             return 0
@@ -848,6 +860,13 @@ def main():
                 show_connections(box, box.connect())
             elif words[0] == "/mcp":
                 mcp_command(box, words[1:])
+            elif words[0] in ("/app", "/open"):
+                window.open_window(f"http://127.0.0.1:{os.environ.get('PORT', 5000)}")
+            elif words[0] == "/log":
+                try:
+                    print(dim(clean((SAVE_DIR / "neural.log").read_text(encoding="utf-8", errors="replace"))[-2500:]))
+                except OSError:
+                    print("No log yet.")
             elif words[0] == "/box":
                 box_command(box, words[1:])
             elif words[0] == "/tools":
@@ -858,8 +877,13 @@ def main():
             elif words[0].startswith("/"):
                 print("I don't know that command. /help lists them.")
             else:
+                if not agent.model:
+                    agent.model = pick_model()
+                    print(f"{green('Model: ')}{clean(agent.model['name'])}")
                 if box.roblox():
                     box.find_studio()
+                if not box.testbox and testbox.engine():    # Docker may have finished starting by now
+                    box.testbox = testbox.ready()
                 agent.run(line)
         except ModelError as e:
             print(red(str(e)))

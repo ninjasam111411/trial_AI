@@ -1,8 +1,8 @@
 // Neural's service worker: lets Neural be installed as an app and keeps the
 // app's look (not your chats) cached so it opens fast. API calls always go
 // to the Neural program running on your computer.
-const CACHE = "neural-shell-v4";
-const SHELL = ["/", "/static/style.css", "/static/code.js", "/static/app.js", "/static/vendor/thinking-orbs.js", "/static/vendor/onest.woff2",
+const CACHE = "neural-shell-v5";
+const SHELL = ["/", "/static/style.css", "/static/looks.css", "/static/looks.js", "/static/code.js", "/static/app.js", "/static/vendor/thinking-orbs.js", "/static/vendor/onest.woff2",
                "/static/icons/icon.svg", "/static/icons/icon-192.png"];
 
 self.addEventListener("install", (e) => {

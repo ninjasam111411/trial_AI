@@ -57,18 +57,18 @@ def splash(proc):
             window.open_window(URL)
         return
     root.title("Neural")
-    root.configure(bg="#14171B")
+    root.configure(bg="#0E0F11")
     root.resizable(False, False)
     w, h = 460, 230
     root.geometry(f"{w}x{h}+{(root.winfo_screenwidth() - w) // 2}+{(root.winfo_screenheight() - h) // 3}")
     try:
         root.iconbitmap(str(window.HERE / "static" / "icons" / "neural.ico"))
         root.logo = tk.PhotoImage(file=str(window.HERE / "static" / "icons" / "icon-64.png"))
-        tk.Label(root, image=root.logo, bg="#14171B").pack(pady=(34, 10))
+        tk.Label(root, image=root.logo, bg="#0E0F11").pack(pady=(34, 10))
     except tk.TclError:
         pass
     text = tk.StringVar(value="Starting Neural")
-    tk.Label(root, textvariable=text, bg="#14171B", fg="#E8EBEE", font=("Segoe UI", 12), wraplength=w - 40,
+    tk.Label(root, textvariable=text, bg="#0E0F11", fg="#ECEDEE", font=("Segoe UI", 12), wraplength=w - 40,
              justify="left").pack(padx=20)
     result = []
     threading.Thread(target=lambda: result.append(wait(proc)), daemon=True).start()

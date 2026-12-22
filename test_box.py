@@ -95,7 +95,7 @@ for path in ("/api/term", "/api/box/start", "/api/box/ask", "/api/box/halt"):
 check("the page can't be put inside another site", c.get("/terminal", base_url=B).headers.get("X-Frame-Options") == "DENY")
 if state in ("on", "off"):
     r = c.post("/api/run", json={"code": "import os; print(os.getcwd(), os.getuid())"}, base_url=B).get_json()
-    check("Run uses the box when it's on", r.get("where") == "test box" and "/work 1000" in r["stdout"], r)
+    check("Run uses the box when it's on", r.get("where") == "VM" and "/work 1000" in r["stdout"], r)
     box.stop()
 print("\nAll good!" if not bad else f"\n{len(bad)} failed: {bad}")
 os._exit(bool(bad))

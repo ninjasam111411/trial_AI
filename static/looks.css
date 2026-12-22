@@ -1,0 +1,27 @@
+/* The colors. Each look is a few grays and ONE accent, used only for the main button, links and what is selected. */
+html, html[data-look="graphite"] { --k-desk: #0E0F11; --k-leaf: #131417; --k-sheet: #17181B; --k-raise: #212327; --k-raise2: #2D3035; --k-line: #2A2C31;
+  --k-words: #ECEDEE; --k-quiet: #A0A4AB; --k-accent: #8AB4F8; --k-accent2: #8AB4F8; --k-ink: #10141C; --k-tint: 138, 180, 248; }
+html[data-look="mono"] { --k-desk: #0A0A0A; --k-leaf: #101010; --k-sheet: #141414; --k-raise: #1F1F1F; --k-raise2: #2C2C2C; --k-line: #282828;
+  --k-words: #EDEDED; --k-quiet: #A1A1A1; --k-accent: #EDEDED; --k-accent2: #EDEDED; --k-ink: #111111; --k-tint: 237, 237, 237; }
+html[data-look="ocean"] { --k-desk: #0A1018; --k-leaf: #0E1621; --k-sheet: #121C29; --k-raise: #1B2838; --k-raise2: #27384C; --k-line: #223144;
+  --k-words: #E6EDF5; --k-quiet: #93A5B8; --k-accent: #5CC8E8; --k-accent2: #5CC8E8; --k-ink: #07161D; --k-tint: 92, 200, 232; }
+html[data-look="forest"] { --k-desk: #0C1110; --k-leaf: #101715; --k-sheet: #141D1A; --k-raise: #1E2A26; --k-raise2: #2B3A35; --k-line: #263430;
+  --k-words: #E7EEEB; --k-quiet: #98A9A2; --k-accent: #7AD3A8; --k-accent2: #7AD3A8; --k-ink: #0A1A13; --k-tint: 122, 211, 168; }
+html[data-look="rose"] { --k-desk: #121011; --k-leaf: #181517; --k-sheet: #1D1A1C; --k-raise: #2A2528; --k-raise2: #393337; --k-line: #332D31;
+  --k-words: #F0EAEC; --k-quiet: #AEA2A7; --k-accent: #F2A7B5; --k-accent2: #F2A7B5; --k-ink: #211015; --k-tint: 242, 167, 181; }
+html[data-look="ember"] { --k-desk: #101316; --k-leaf: #161A1E; --k-sheet: #1B1F24; --k-raise: #262B32; --k-raise2: #363D46; --k-line: #30363E;
+  --k-words: #E8EBEE; --k-quiet: #A3ADB8; --k-accent: #FFB648; --k-accent2: #FF6B4A; --k-ink: #14181C; --k-tint: 255, 182, 72; }
+html { --accentLight: color-mix(in srgb, var(--k-accent) 45%, #101316); }
+
+/* Settings > Colors */
+.looks { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 4px; }
+.look { width: 128px; padding: 0; border: 2px solid transparent; border-radius: 12px; background: var(--k-desk); color: var(--k-words); overflow: hidden;
+  text-align: left; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; }
+.look .pic { display: grid; grid-template-columns: 34px 1fr; height: 56px; }
+.look .pic i { background: var(--k-leaf); }
+.look .pic b { background: var(--k-sheet); display: flex; align-items: flex-end; justify-content: space-between; padding: 8px; gap: 8px; }
+.look .pic b::before { content: ""; flex: 1; height: 14px; border-radius: 4px; background: var(--k-raise2); }
+.look .pic b::after { content: ""; width: 26px; height: 14px; border-radius: 4px; background: linear-gradient(90deg, var(--k-accent), var(--k-accent2)); }
+.look .nm { display: block; padding: 6px 10px 8px; }
+.look[aria-checked="true"] { border-color: var(--k-accent); }
+.look:focus-visible { outline: 3px solid var(--k-accent); outline-offset: 2px; }

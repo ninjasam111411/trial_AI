@@ -2299,7 +2299,7 @@ function flashcardDeck(cards) {
 
 function confetti(parent) {
   const box = el("div", "confetti");
-  const colors = ["#FFB648", "#38bdf8", "#4ade80", "#facc15", "#f472b6"];
+  const colors = ["#8AB4F8", "#38bdf8", "#4ade80", "#facc15", "#f472b6"];
   for (let k = 0; k < 40; k++) {
     const p = el("i");
     p.style.left = Math.random() * 100 + "%";
@@ -2753,6 +2753,8 @@ $("#phone-toggle").onclick = async () => {
 document.querySelector('#brain-modal .tab-btn[data-tab="settings"]')?.addEventListener("click", renderPhone);
 $("#open-settings").addEventListener("click", renderPhone);
 
+lookPicker($("#looks"));
+
 // ---------- Quit: Neural keeps running when you close its window, so there's a button to stop it ----------
 if (!["127.0.0.1", "localhost"].includes(location.hostname)) $("#quit-neural").hidden = true;
 $("#quit-neural").onclick = async () => {
@@ -2761,6 +2763,6 @@ $("#quit-neural").onclick = async () => {
     const r = await fetch("/api/quit", { method: "POST", headers: { "X-Neural": "1" } });
     if (!r.ok) throw new Error((await r.json()).error);
   } catch (err) { return alert(err.message); }
-  document.body.innerHTML = '<div class="bye"><h1>Neural is closed</h1><p>You can close this window. To start it again, double-click the Neural icon on your desktop, or start.bat.</p></div>';
+  document.body.innerHTML = '<div class="bye"><h1>Neural is closed</h1><p>You can close this window. To start it again, open start.bat or the Neural icon on your desktop.</p></div>';
   setTimeout(() => window.close(), 1500);
 };

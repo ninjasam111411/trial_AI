@@ -1,10 +1,10 @@
 /* Notebooks as a binder. Every notebook is a tab, and its color is used for everything on its page. */
-html[data-theme="dark"] { --page: var(--desk); --panel: var(--sheet); --soft: var(--raise); --soft2: var(--raise2); --line: #30363E; --text: var(--words);
-  --muted: var(--quiet); --faint: #8893A0; --accent: var(--tab, #FFB648); --accentSoft: color-mix(in srgb, var(--accent) 16%, var(--sheet)); --onAccent: var(--ink);
+html[data-theme="dark"] { --page: var(--desk); --panel: var(--sheet); --soft: var(--raise); --soft2: var(--raise2); --line: var(--k-line); --text: var(--words);
+  --muted: var(--quiet); --faint: #8893A0; --accent: var(--k-accent); --accentSoft: color-mix(in srgb, var(--accent) 14%, var(--sheet)); --onAccent: var(--ink);
   --hl: color-mix(in srgb, var(--accent) 24%, var(--sheet)); --hlEdge: var(--accent); --dark: #E8EBEE; --onDark: #14181C; }
 html[data-theme="light"] { --page: var(--desk); --panel: var(--sheet); --soft: var(--raise); --soft2: var(--raise2); --line: #D5DCE3; --text: var(--words);
-  --muted: var(--quiet); --faint: #6B7785; --accent: color-mix(in srgb, var(--tab, #FFB648) 48%, #101316); --onAccent: #fff;
-  --accentSoft: color-mix(in srgb, var(--tab, #FFB648) 18%, #fff); --hl: color-mix(in srgb, var(--tab, #FFB648) 28%, #fff); --hlEdge: var(--accent); }
+  --muted: var(--quiet); --faint: #6B7785; --accent: var(--accentLight); --onAccent: #fff;
+  --accentSoft: color-mix(in srgb, var(--k-accent) 18%, #fff); --hl: color-mix(in srgb, var(--k-accent) 28%, #fff); --hlEdge: var(--accent); }
 body { font-family: "Onest", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--desk); }
 button, input, textarea, select { font-family: inherit; }
 #nbApp { display: block; height: 100vh; height: 100dvh; }
@@ -76,3 +76,12 @@ html[data-theme="dark"] .src .ico { background: var(--soft2) !important; color: 
 }
 #input:focus-visible { outline: none; }
 html[data-theme="dark"] .pill.warn { color: var(--amber); }
+
+/* Studio tiles share one surface. The icon and name tell them apart, not ten colors. */
+.tile { background: var(--soft); border-radius: 12px; }
+.tile .ti, .out .oi { color: var(--accent); }
+.out .oi { background: var(--soft2); }
+.tile:hover { background: var(--soft2); filter: none; }
+.modeChip, .modeChip.facts, .modeChip.opinion, .modeChip.talk { background: var(--soft); color: var(--muted) !important; }
+#tip { background: var(--soft); }
+#nbSide .sideItem .dot { width: 8px; height: 8px; border-radius: 50%; }
