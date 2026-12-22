@@ -425,7 +425,7 @@ class Brain:
 
     def respond(self, message, history=(), learn=True, style="casual", agent=None, files=(),
                 _handoff=False, context=None):
-        if self.strong:
+        if self.strong or (context or {}).get("model"):
             result = self.respond_strong(message, history, learn, style, agent, files, context or {})
             if result:
                 return result
@@ -435,6 +435,7 @@ class Brain:
     def respond_strong(self, message, history, learn, style, agent, files, context):
         """With a Genius model: exact tools first, then it reads what fits and writes the answer."""
         import smart
+        model = context.get("model") or self.neural  # Ultron, when it's on
         m = MENTION_RE.match(message)
         if m and m.group(1).lower() in AGENT_NAMES:
             agent, message = AGENT_NAMES[m.group(1).lower()], message[m.end():].strip() or message
@@ -487,18 +488,20 @@ class Brain:
 
         try:
             subject = AGENT_BY_ID.get(agent) if agent and agent != "neural" else None
-            out = smart.answer(self, self.neural, message, history, style=style, files=files, subject=subject,
+            out = smart.answer(self, model, message, history, style=style, files=files, subject=subject,
                                force_lookup=context.get("force", False) or agent == "research",
-                               **{k: v for k, v in context.items() if k != "force"})
+                               **{k: v for k, v in context.items() if k not in ("force", "model")})
         except Exception as e:  # noqa: BLE001
             print(f"[brain] The Smart model hit an error: {e}")
+            if context.get("model"):  # you chose Ultron, so say what went wrong instead of quietly switching
+                return done(f"⚠️ {e}\n\nOr turn Ultron off in ➕ to use Neural's normal brain.", "fallback", "neural")
             self.model_error = f"Smart model: {e}"
             return None
         if not out["answer"]:
             return None
         self.model_error = None
         return done(out["answer"], "neural", out["agent"], consulted=out["consulted"], sources=out["sources"],
-                    thought=out["thought"])
+                    thought=out["thought"], steps=out["steps"])
 
     def _respond(self, message, history=(), learn=True, style="casual", agent=None, files=(),
                  _handoff=False):

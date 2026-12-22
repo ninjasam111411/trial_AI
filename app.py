@@ -38,6 +38,7 @@ import research
 import screen
 import slides
 import smart
+import ultron
 import updater
 try:  # Notebooks (NotebookLM-style research, runs on Ollama); Neural still works if it can't load
     import notebooks
@@ -313,6 +314,8 @@ def _chat_stream(data):
             g.uid = uid
             base_model.STREAM.cb = lambda t: q.put(("t", t))
             base_model.STREAM.status = lambda t: q.put(("s", t))
+            base_model.STREAM.think = lambda t: q.put(("k", t))
+            base_model.STREAM.step = lambda step: q.put(("p", step))
             base_model.STREAM.stopped = gone.is_set
             try:
                 resp = _chat_core()
@@ -325,6 +328,7 @@ def _chat_stream(data):
                 q.put(("final", {"error": f"Something went wrong: {e}"}, 500))
             finally:
                 base_model.STREAM.cb = base_model.STREAM.status = base_model.STREAM.stopped = None
+                base_model.STREAM.think = base_model.STREAM.step = None
 
     threading.Thread(target=work, daemon=True).start()
 
@@ -336,7 +340,7 @@ def _chat_stream(data):
                 except queue.Empty:
                     yield ": still working\n\n"  # also notices if you left
                     continue
-                if item[0] in ("t", "s"):
+                if item[0] in ("t", "s", "k", "p"):
                     yield f"data: {json.dumps({item[0]: item[1]})}\n\n"
                 else:
                     yield f"data: {json.dumps({'final': item[1], 'code': item[2]})}\n\n"
@@ -348,7 +352,7 @@ def _chat_stream(data):
 
 
 def _chat_core():
-    last_chat[0] = time.time()
+    last_chat[0] = started = time.time()
     data = request.get_json(silent=True) or {}
     message = str(data.get("message", "")).strip()
     cid = str(data.get("conversation_id") or "")
@@ -357,7 +361,14 @@ def _chat_core():
 
     if not message:
         return jsonify({"error": "Please enter a message."}), 400
-    longest = 20000 if brain.strong else 4000
+    big = None  # 🤖 Ultron, if you turned it on for this browser
+    if data.get("ultron"):
+        try:
+            big = ultron.get()
+        except ultron.UltronError as e:
+            return jsonify({"error": f"{e} (Or turn Ultron off in ➕.)"}), 503
+    writer = big or (brain.neural if brain.strong else None)
+    longest = 20000 if writer else 4000
     if len(message) > longest:
         return jsonify({"error": f"Message is too long ({longest:,} characters max)."}), 400
 
@@ -366,9 +377,10 @@ def _chat_core():
     convo = memory.get_conversation(cid, g.uid) or {}
     docs = [d for d in (files.load_file(f, g.uid) for f in convo.get("files", [])) if d]
     tool_hit = None
+    care = smart.needs_care(message)
     local = request.remote_addr in ("127.0.0.1", "::1")
     app_pick = data.get("app") if isinstance(data.get("app"), str) else None
-    if MCP_ON and local and (agent in (None, "tools") or app_pick):
+    if not care and MCP_ON and local and (agent in (None, "tools") or app_pick):
         try:
             tool_hit = mcp_chat.respond(mcp, message, app=app_pick)
         except Exception as e:  # noqa: BLE001
@@ -377,6 +389,8 @@ def _chat_core():
         class_hit = (tool_hit[0], {"agent": "tools", "source": "tool", **tool_hit[1]})
     else:
         class_hit = (tool_hit, {"agent": "tools", "source": "tool"}) if tool_hit else None
+    if care:
+        class_hit, app_pick = (smart.CRISIS, {"agent": "friend", "source": "care"}), None
     if not class_hit and app_pick and not (MCP_ON and local):
         class_hit = ("🔌 Apps can only be used from this computer.", {"agent": "tools", "source": "tool"})
     # 💡 Things about you: "my name is ...", "what's my favorite color?"
@@ -405,7 +419,7 @@ def _chat_core():
     if not class_hit and agent in (None, "classes") and not FORGET_RE.search(message):
         try:
             class_hit = classes.respond(class_store, g.uid, message, docs, picked=agent == "classes",
-                                        model=brain.neural if brain.strong else None)
+                                        model=writer)
         except Exception as e:  # noqa: BLE001
             print(f"[classes] {e}")
     if class_hit:
@@ -414,10 +428,10 @@ def _chat_core():
                   "consulted": [], **extra}
         if agent in ("classes", "tools"):
             result["route"] = None
-    elif brain.strong:
+    elif writer:
         result = brain.respond(message, memory.history(cid, 60), style=style, agent=agent, files=docs, context={
             "about": aboutme.load(g.uid), "classes_data": class_store.load(g.uid), "cid": cid,
-            "convos": memory.all_conversations(g.uid) if smart.RECALL_RE.search(message) else (),
+            "model": big, "convos": memory.all_conversations(g.uid) if smart.RECALL_RE.search(message) else (),
             "examples": liked_examples(), "force": data.get("research") == "force",
             "online": research.ENABLED and data.get("research", True) is not False})
     else:
@@ -430,7 +444,7 @@ def _chat_core():
     worth_looking_up = research.is_question(message) or len(research.keywords(message)) >= 2
     route = result.get("route") or [result["agent"]]
     forced = data.get("research") == "force"  # ➕ > Research: always look it up
-    if result.get("smart"):
+    if result.get("smart") or care:
         pass  # it already looked up what it needed, before answering
     elif forced and research.should_research(message):
         knew = result["source"] == "knowledge"
@@ -462,13 +476,60 @@ def _chat_core():
     if style == "focus" and result.get("source") not in ("code", "file", "humanizer") \
             and not (result.get("smart") and result["source"] == "neural"):  # (it already wrote it that way)
         result["answer"] = focus.focus(result["answer"])  # ⚡ ADHD-friendly shape
-    memory.add_message(cid, "Bot", result["answer"], source=result["source"],
+    if big:
+        result["ultron"] = True
+    result["steps"] = [] if care else result.get("steps") or explain_steps(result)
+    result["secs"] = round(time.time() - started, 1)
+    memory.add_message(cid, "Bot", result["answer"], steps=result["steps"], secs=result["secs"], ultron=bool(big), source=result["source"],
                        id=entry_id, rating=None, agent=result.get("agent"), route=result.get("route"),
                        options=result.get("options"), file=result.get("file"),
                        quiz=result.get("quiz"), cards=result.get("cards"), ask=result.get("ask"),
                        slides=result.get("slides"), action=result.get("action"), image=result.get("image"))
 
     return jsonify({**result, "id": entry_id, "conversation_id": cid})
+
+
+HOW = {"calculator": "🧮 Used the calculator", "tool": "🛠️ Used a built-in tool", "letters": "🔤 Counted the letters exactly",
+       "spelling": "🔤 Checked the spelling", "knowledge": "📚 Matched something I already know",
+       "memory": "💡 Checked what I remember about you", "learned": "💡 Saved what you taught me",
+       "classes": "📓 Checked your class notes", "files": "📎 Searched your file", "wiki": "📖 Searched the offline encyclopedia",
+       "encyclopedia": "📖 Searched the offline encyclopedia", "neural": "🧠 Wrote it with my own neural network",
+       "code": "⌨️ Worked with your code", "file": "📄 Made a file", "humanizer": "✍️ Rewrote it to sound like you",
+       "researching": "🔎 Started looking it up online", "fallback": "🤷 Nobody knew this one"}
+
+
+def explain_steps(result):
+    """The steps for answers that didn't need a big model."""
+    steps = []
+    if result.get("corrected"):
+        steps.append({"title": "✎ Fixed the spelling", "detail": result["corrected"]})
+    names = {a["id"]: a["name"] for a in AGENTS}
+    asked = [f"{names.get(c['id'], c['id'])}: {round(c['score'] * 100)}% match" for c in result.get("consulted") or []
+             if isinstance(c, dict) and "score" in c]
+    if asked:
+        steps.append({"title": "🧭 Asked my agents who knows this", "detail": "\n".join(asked)})
+    steps.append({"title": HOW.get(result.get("source"), "✍️ Answered"), "detail": ""})
+    who = names.get(result.get("agent"))
+    if who:
+        steps.append({"title": f"✍️ {who} answered", "detail": ""})
+    return steps
+
+
+@app.get("/api/ultron")
+def ultron_status():
+    return jsonify(ultron.status())
+
+
+@app.post("/api/ultron")
+def ultron_pick():
+    """Choose which Ollama model Ultron uses."""
+    if not is_admin():
+        return jsonify({"error": "Only the computer running Neural can change this."}), 403
+    name = str((request.get_json(silent=True) or {}).get("model", ""))
+    if name not in [m["name"] for m in ultron.status()["models"]]:
+        return jsonify({"error": "That model isn't in Ollama on this computer."}), 400
+    ultron.pick(name)
+    return jsonify(ultron.status())
 
 
 _liked = {"at": 0.0, "rows": []}

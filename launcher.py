@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 os.chdir(Path(__file__).resolve().parent)
-env = dict(os.environ, NEURAL_LAUNCHER="1")
+env = dict(os.environ, NEURAL_LAUNCHER="1", PYTHONUTF8="1")  # (UTF-8: emoji and accents work on Windows too)
 
 SAVE = Path(os.environ.get("NEURAL_DATA_DIR", Path("saved")))
 

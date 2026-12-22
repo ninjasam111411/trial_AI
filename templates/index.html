@@ -96,11 +96,15 @@
           <button type="button" class="pm-item" id="pm-research" role="menuitem">
             <span class="pm-icon" data-icon="research"></span><span class="pm-label">Research</span><span class="pm-key" id="pm-research-on"></span>
           </button>
+          <button type="button" class="pm-item" id="pm-ultron" role="menuitem">
+            <span class="pm-icon">🤖</span><span class="pm-label" id="pm-ultron-label">Enable Ultron</span><span class="pm-key" id="pm-ultron-on"></span>
+          </button>
           <div id="pm-sub" class="plus-menu pm-sub" role="menu" hidden></div>
         </div>
         <input type="file" id="attach-input" hidden
                accept=".txt,.md,.pdf,.docx,.csv,.json,.py,.js,.ts,.html,.css,.lua,.luau,.xml,.log,.yml,.yaml,.java,.c,.cpp,.cs,.sql,.png,.jpg,.jpeg,.heic,.webp,.gif">
         <div class="input-col">
+          <button type="button" id="ultron-badge" class="ultron-badge" title="Ultron is on. Click to turn it off." hidden>🤖 Ultron ✕</button>
           <button type="button" id="target" class="target-pill" title="Choose which agent answers">🧠 Neural · picks the best agent ▾</button>
           <textarea id="input" rows="1" maxlength="20000" placeholder="Message Neural..." autofocus></textarea>
         </div>
@@ -146,6 +150,12 @@
       <label class="style-toggle">
         <input type="checkbox" id="casual" checked>
         <span><b>Talk like a person</b><br><span class="muted small">Casual, friendly answers. Turn off for short, textbook-style answers.</span></span>
+      </label>
+      <label class="style-toggle">
+        <input type="checkbox" id="ultron-on">
+        <span><b>🤖 Enable Ultron</b><br><span class="muted small">A thinking model from Ollama on this computer. Smarter but slower,
+          and its safety limits are removed, so double-check it.</span><br><span id="ultron-info" class="small"></span>
+          <select id="ultron-model" class="ultron-model" hidden></select></span>
       </label>
       <label class="style-toggle">
         <input type="checkbox" id="focus-mode">
@@ -468,6 +478,7 @@
 
   <script src="{{ url_for('static', filename='vendor/thinking-orbs.js') }}"></script>
   <script src="{{ url_for('static', filename='icons.js') }}"></script>
+  <script src="{{ url_for('static', filename='code.js') }}"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

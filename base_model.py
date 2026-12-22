@@ -257,6 +257,7 @@ def download(model_id):
 # ---- running it ----------------------------------------------------------
 # STREAM.cb = fn(text) to get words as they're written (live typing)
 # STREAM.status = fn(text) for what it's doing ("Thinking it through")
+# STREAM.think = fn(text) for its thinking, word by word; STREAM.step = fn(step) for each thing it did
 # STREAM.stopped = fn() -> True when nobody is waiting for the answer any more
 STREAM = threading.local()
 
@@ -370,6 +371,7 @@ class MLXModel:
                                               "presence": presence, "context": self.info["context"]}) + "\n")
             self.proc.stdin.flush()
             filt, asked = ThinkFilter(think), False
+            on_think = getattr(STREAM, "think", None)
             while True:
                 msg = self._reply(240)
                 if msg.get("id") != job:
@@ -382,7 +384,10 @@ class MLXModel:
                         cb(tail)
                     self.speed = msg.get("tps") or self.speed
                     return filt.answer.strip(), filt.notes.strip(), msg.get("finish")
+                before = len(filt.notes)
                 new = filt.feed(msg.get("t", ""))
+                if on_think and not asked and len(filt.notes) > before:
+                    on_think(filt.notes[before:])
                 if new and cb and not asked:
                     cb(new)
                 if stopped and not asked and stopped():
@@ -501,8 +506,13 @@ class BaseModel:
         ids = ids.to(self.device)
         filt = ThinkFilter(think)
 
+        on_think = getattr(STREAM, "think", None)
+
         def on_text(t):
+            before = len(filt.notes)
             new = filt.feed(t)
+            if on_think and len(filt.notes) > before:
+                on_think(filt.notes[before:])
             if new and cb:
                 cb(new)
         from transformers import StoppingCriteria, StoppingCriteriaList
