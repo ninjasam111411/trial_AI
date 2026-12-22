@@ -291,6 +291,8 @@ Open `start.bat` (Windows) or `start.command` (Mac). That one terminal starts th
 - Type to Neural right there, or use the app window that opens.
 - `/exit`, **Quit Neural** in the app, or closing the terminal ends all of it: the app, the VM, and Ollama and Docker if Neural started them.
   If they were already running before, or another container is running, they're left on.
+- Opening it twice just shows the window you already have. A window left open from last time reconnects by itself.
+- `/status` shows what's on and how to fix what isn't.
 - `/app` opens the window again, `/log` shows the app's messages, `/help` lists the rest.
 - Set `NEURAL_TERMINAL=0` for the old plain window, `NEURAL_DOCKER=0` to leave Docker alone, `NEURAL_WINDOW=0` for a normal browser tab.
 

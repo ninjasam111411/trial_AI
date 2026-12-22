@@ -1099,6 +1099,7 @@ let followingUpdate = false;
 setInterval(refreshUpdate, 60000);  // new versions show up within a couple of minutes
 
 async function waitForRestart(bootId) {
+  window.neuralRestarting = true;
   $("#update-stage").textContent = "Restarting...";
   for (let i = 0; i < 120; i++) {
     await new Promise((r) => setTimeout(r, 1500));

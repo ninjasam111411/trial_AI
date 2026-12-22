@@ -70,10 +70,11 @@ class Services:
         self.mine, self.procs = {"pids": [], "docker": False}, []
         SAVE.mkdir(parents=True, exist_ok=True)
         self._write()
-        flags = {"creationflags": 0x8 | 0x200} if WIN else {"start_new_session": True}   # (0x8: no console at all)
+        # Its own hidden console, so closing the terminal can't take it down. (Not "detached": a venv's python
+        # would then open a black window of its own.)
         # The watcher reads from this pipe. It ends the moment this program does, however that happens.
         self.watcher = subprocess.Popen([sys.executable, str(HERE / "services.py"), "--after", str(self.note)],
-                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=HERE, **flags)
+                         stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=HERE, **APART)
 
     def _write(self):
         tmp = self.note.with_suffix(".tmp")
@@ -113,7 +114,21 @@ class Services:
             return "Docker is off"
         self.mine["docker"] = True          # before it starts, in case the window is closed meanwhile
         self._write()
+        import threading
+        up = threading.Event()
+
+        def tidy():                         # no Docker window in the way
+            import window
+            end = time.time() + 90
+            while time.time() < end and not window.close_docker_window():
+                time.sleep(0.5)
+                if up.is_set():
+                    end = min(end, time.time() + 15)
+                    up.clear()
+        if WIN:
+            threading.Thread(target=tidy, daemon=True).start()
         r = _docker("desktop", "start", timeout=240)
+        up.set()
         return "ready" if r.returncode == 0 or docker_up() else "Docker didn't start. Open Docker Desktop once to see why"
 
 
@@ -124,6 +139,9 @@ def end_all(note):
         mine = json.loads(Path(note).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
+    if WIN:
+        import window
+        window.close_windows()
     for pid in mine.get("pids", []):
         if WIN:
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, **QUIET)

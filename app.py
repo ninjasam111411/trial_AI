@@ -242,6 +242,15 @@ def manifest():
     })
 
 
+BOOT = uuid.uuid4().hex
+
+
+@app.get("/api/here")
+def here():
+    """Open windows ask this, so they know when Neural was closed or started again."""
+    return jsonify({"boot": BOOT})
+
+
 @app.get("/sw.js")
 def service_worker():
     return app.send_static_file("sw.js"), 200, {"Content-Type": "text/javascript",
