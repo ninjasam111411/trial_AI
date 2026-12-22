@@ -27,7 +27,7 @@
     </nav>
     <aside id="sidebar" aria-label="Chats">
       <div class="side-top"><b>Chats</b><button id="close-side" class="icon-btn" type="button" aria-label="Close chats"><span data-icon="close" data-size="18"></span></button></div>
-      <input id="chat-search" type="search" placeholder="Search chats" autocomplete="off" aria-label="Search chats">
+      <input id="chat-search" name="find-chats" type="search" placeholder="Search chats" autocomplete="off" readonly aria-label="Search chats">
       <nav id="chat-list" aria-label="Your chats"></nav>
     </aside>
   </div>
@@ -303,7 +303,7 @@
           </ol>
           <div class="class-form">
             <input id="cloud-url" placeholder="Project URL (https://....supabase.co)" autocomplete="off">
-            <input id="cloud-key" type="password" placeholder="Secret key (sb_secret_...)" autocomplete="off">
+            <input id="cloud-key" type="password" autocomplete="new-password" placeholder="Secret key (sb_secret_...)">
             <button id="cloud-connect" class="primary">Connect</button>
           </div>
         </div>

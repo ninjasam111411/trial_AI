@@ -340,6 +340,9 @@ async function renameChat(id, title) {
 }
 
 let searchTimer = null;
+// Browsers sometimes fill a saved login name in here, which would hide every chat. Only you can type in it.
+for (const ev of ["pointerdown", "focus"]) $("#chat-search").addEventListener(ev, (e) => { e.target.readOnly = false; });
+$("#chat-search").addEventListener("blur", (e) => { e.target.readOnly = true; });
 $("#chat-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadChatList, 200); });
 $("#rename-chat").onclick = () => currentId && renameChat(currentId, $("#title").textContent);
 $("#export-chat").onclick = async () => {
