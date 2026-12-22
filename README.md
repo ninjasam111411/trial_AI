@@ -284,6 +284,13 @@ commands, so save your place before a big job. **Ctrl+C** stops it. `/mcp add NA
 
 Check it without Ollama or Studio: `python test_cli.py`.
 
+## 🪟 The Neural app (Windows)
+
+Neural puts an icon on your desktop and in the Start menu the first time it runs. Double-click it: no black window, and Neural opens
+in a window of its own. Closing the window leaves Neural running, so it opens fast next time. **Quit Neural** in the sidebar stops it.
+The window uses your normal browser (Chrome, Edge or Brave), so your chats are the same. If something goes wrong, look in
+`saved/neural.log`. To get a normal browser tab instead, set `NEURAL_WINDOW=0`.
+
 ## 🧪 Terminal page and test box
 
 **Terminal** in the sidebar opens real terminals (PowerShell on Windows, zsh or bash on Mac). Only you type in them.
@@ -438,6 +445,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `build_dataset.py` | Chat data from knowledge, learned chats and typos |
 | `learning.py`, `memory.py` | Spell checker, ratings, taught answers, saved chats |
 | `data/intents.json` | Built-in knowledge |
+| `window.py`, `neural_app.pyw` | The app window, the desktop icon and what it starts |
 | `updater.py`, `launcher.py` | Update checks from GitHub, restarting after an update |
 | `Dockerfile` | Runs it as a website |
 
