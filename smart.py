@@ -47,6 +47,28 @@ The reader has ADHD, so also:
 - No tangents, no recap, no closing line like "hope this helps". Give times in minutes or hours.
 - If there is something to do next, end with one line starting "Next:"."""
 
+HOWTO_RE = re.compile(
+    r"^\W*(?:(?:hey|hi|ok|okay|so|please|neural|now|can you|could you|and)\b[, ]*)*"
+    r"(?:how (?:do|can|would|should|could) (?:i|we|you)\b(?!\s+(?:know|feel|like|say|spell|pronounce|think|look|sound|work)\b)"
+    r"|how to\b(?!\s+(?:say|spell|pronounce)\b)|(?:tell|show|teach) me how\b|walk me through\b|(?:what are )?(?:the )?steps (?:to|for)\b"
+    r"|help me (?:set ?up|install|build|make|fix|wire|connect|upload|start)\b|(?:give|do) (?:me |it )?step by step\b)"
+    r"|\bstep by step\b|\bstuck on step \d", re.I)
+
+
+def is_howto(message):
+    """Something you do, one step after another? Then the answer becomes steps you can tick off."""
+    return bool(HOWTO_RE.search(message[:400])) and not WRITE_RE.match(message)
+
+
+HOWTO = """
+This is a how-to. The app shows it one step at a time, so write it exactly like this:
+- First one short line with the main idea.
+- Then a numbered list of 2 to 6 steps, in the order they're done. One action each. No numbered lists inside a step.
+- Start each step with a short bold action and, if you can judge it, the time: 1. **Plug in the joystick** (2 min)
+- Put the details of a step, like wiring or a ``` code box, right under that step. Each step must make sense alone.
+- After the last step you may add one line starting "Next:". Nothing else.
+If it really takes only one action, just say it without a list."""
+
 PLAN = """Decide if answering the user's last message needs a fact looked up in an encyclopedia.
 Reply with one line only:
 SEARCH: <2 to 6 search words, naming the exact person, place or thing>
@@ -375,11 +397,17 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
         system += "\n" + FOCUS
     elif style == "plain":
         system += "\nUse a plain, neutral tone with no slang or emoji."
+    if is_howto(message):
+        system += "\n" + HOWTO
     if subject:
         system += f"\nThe user picked your {subject['name']} specialist: {subject['about']}"
     you = about_text(about)
     if you:
         system += f"\n\nWhat you know about the user (use it only when it helps): {you}"
+
+    at_step = getattr(STREAM, "at_step", None)
+    if at_step:
+        blocks.append(("Where the user is in the steps you gave them", at_step))
 
     content = message
     if blocks:

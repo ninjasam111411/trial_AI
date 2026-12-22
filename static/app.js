@@ -80,12 +80,12 @@ function guessLang(code) {
 function highlight(code, lang) {
   if (lang === "text" || lang === "html") return escapeHtml(code);
   const comment = lang === "lua" ? "--[^\\n]*" : lang === "python" ? "#[^\\n]*" : "\\/\\/[^\\n]*";
-  const re = new RegExp(`(${comment})|("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*')|(\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_]\\w*)`, "g");
+  const re = new RegExp(`(${comment}|^\\s*#(?:include|define|if\\w*|endif)\\b)|("(?:[^"\\\\\\n]|\\\\.)*"|'(?:[^'\\\\\\n]|\\\\.)*')|(\\b\\d+(?:\\.\\d+)?\\b)|([A-Za-z_]\\w*)`, "gm");
   let out = "", last = 0, m;
   while ((m = re.exec(code))) {
     out += escapeHtml(code.slice(last, m.index));
     const [tok, c, s, n, w] = m;
-    if (c) out += `<span class="tk-c">${escapeHtml(tok)}</span>`;
+    if (c) out += `<span class="${lang !== "python" && /^\s*#/.test(c) ? "tk-k" : "tk-c"}">${escapeHtml(tok)}</span>`;
     else if (s) out += `<span class="tk-s">${escapeHtml(tok)}</span>`;
     else if (n) out += `<span class="tk-n">${tok}</span>`;
     else if (KEYWORDS.has(w)) out += `<span class="tk-k">${tok}</span>`;
@@ -109,7 +109,7 @@ function codeBlock(lang, code) {
   return `<div class="code"><div class="code-head"><span>${escapeHtml(lang)}</span>` +
     (RUNNABLE.has(lang) ? `<button type="button" data-code="run" data-lang="${lang}">▶ ${lang === "html" ? "Preview" : "Run"}</button>` : "") +
     `<button type="button" data-code="copy">⧉ Copy</button>` +
-    `<button type="button" data-code="save" data-ext="${CODE_EXT[lang] || "txt"}">⬇ Save file</button></div>` +
+    `<button type="button" data-code="save" data-ext="${CODE_EXT[lang] || "txt"}">Save file</button></div>` +
     `<pre><code>${highlight(code, lang)}</code></pre></div>`;
 }
 
@@ -268,8 +268,18 @@ $("#theme").onclick = () =>
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 
 // ---------- sidebar ----------
-$("#open-side").onclick = () => document.body.classList.add("side-open");
-$("#close-side").onclick = $("#scrim").onclick = () => document.body.classList.remove("side-open");
+// The icons are always there. The chat list opens beside them, and stays how you left it.
+const phone = matchMedia("(max-width: 800px)");
+function showChats(on, keep = true) {
+  document.body.classList.toggle("chats-open", on);
+  $("#open-chats").setAttribute("aria-expanded", String(on));
+  if (keep) store.set("neural-chats-open", on ? "yes" : "no");
+}
+showChats(store.get("neural-chats-open") === "yes", false);
+$("#open-chats").onclick = () => showChats(!document.body.classList.contains("chats-open"));
+$("#open-side").onclick = () => { showChats(true, false); document.body.classList.add("side-open"); };
+$("#scrim").onclick = () => document.body.classList.remove("side-open");
+$("#close-side").onclick = () => { if (phone.matches) document.body.classList.remove("side-open"); else { showChats(false); $("#open-chats").focus(); } };
 
 function dayGroup(ts) {
   const d = new Date(ts * 1000), now = new Date();
@@ -348,6 +358,7 @@ function newChat() {
   showAttached(null, true);
   $("#empty").hidden = false;
   $("#title").textContent = "New chat";
+  nameInput();
   document.body.classList.remove("side-open");
   loadChatList();
   input.focus();
@@ -368,8 +379,9 @@ async function openChat(id) {
     else addBot(m.message, m.source, m.id, lastUser, m.rating, false,
                 { agent: m.agent, options: m.options, file: m.file, route: m.route,
                   quiz: m.quiz, cards: m.cards, ask: m.ask, slides: m.slides, action: m.action, image: m.image,
-                  steps: m.steps, secs: m.secs, ultron: m.ultron, old: true });
+                  steps: m.steps, secs: m.secs, ultron: m.ultron, howto: m.howto, progress: m.progress, cid: id, old: true });
   }
+  nameInput();
   document.body.classList.remove("side-open");
   loadChatList();
   scrollDown();
@@ -384,7 +396,7 @@ function addReadAs(msg, corrected) {
 }
 
 function addUser(text, corrected) {
-  const msg = el("div", "msg user");
+  const msg = el("div", "msg user" + (text.length <= 110 && !text.includes("\n") ? " short" : ""));  // short questions read like headings
   msg.append(el("div", "bubble", text));
   addReadAs(msg, corrected);
   thread.append(msg);
@@ -408,7 +420,6 @@ function agentChip(agentId, consulted) {
 
 function addBot(text, source, id, question, rating, animate = false, extra = {}) {
   const msg = el("div", "msg bot");
-  msg.append(el("div", "logo"));
   const body = el("div", "body");
   const bubble = el("div", "bubble");
   const steps = StepsView.saved(extra.steps, extra.secs || 0);  // 💭 click to see how it got the answer
@@ -518,9 +529,49 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
   }
   body.append(meta);
 
-  if (animate) typeOut(bubble, text); else bubble.innerHTML = renderMarkdown(text);
-  if (animate && store.get("neural-read-aloud") === "on") readAloud(text);
-  scrollDown();
+  // A how-to turns into steps you tick off. Any other numbered list can too, if you want.
+  const parsed = parseSteps(text);
+  const useSteps = (now) => {
+    msg.card = new StepCard(text, parsed, {
+      saved: extra.progress,
+      onChange: (p) => {
+        nameInput();
+        if (id) api("/api/progress", { method: "POST", body: JSON.stringify({ id, conversation_id: extra.cid || currentId, ...p }) }).catch(() => {});
+      },
+      onStuck: (s) => { if (!busy) sendMessage(`I'm stuck on step ${s.n}: ${s.title}`); },
+    });
+    msg.card.question = question;
+    bubble.replaceWith(msg.card.el);
+    nameInput();
+    if (now) msg.card.go(0);
+  };
+  if (parsed && (extra.howto || extra.progress)) useSteps();
+  else {
+    if (animate) typeOut(bubble, text); else bubble.innerHTML = renderMarkdown(text);
+    if (parsed && parsed.steps.length > 2) {
+      const b = el("button", "act todo-make", "Do it step by step");
+      b.type = "button";
+      b.onclick = () => { b.remove(); useSteps(true); };
+      meta.prepend(b);
+    }
+    const back = !extra.old && openCard();      // asked something in the middle of the steps: a way back to your place
+    if (back) {
+      const s = back.card.now, b = el("button", "todo-btn todo-back", `Back to step ${s.n}: ${s.title}`);
+      b.type = "button";
+      b.onclick = () => back.card.go(back.card.at, false);
+      body.insertBefore(b, meta);
+    }
+  }
+  if (store.get("neural-read-aloud") === "on" && animate) readAloud(text);
+  if (msg.card && !extra.old) (msg.previousElementSibling || msg).scrollIntoView({ block: "start" });  // start at the question
+  else scrollDown();
+}
+
+// The newest how-to you haven't finished.
+function openCard() { return [...thread.children].reverse().slice(0, 8).find((m) => m.card && !m.card.finished); }
+function nameInput() {
+  const a = targetAgent && agentsById[targetAgent];
+  input.placeholder = a ? `Ask the ${a.name} agent` : openCard() ? "Ask about this step" : "Message Neural";
 }
 
 function typeOut(node, text) {
@@ -635,7 +686,7 @@ async function streamChat(body, onToken, onStatus, signal, extra = {}) {
 
 let lastAnswer = "", stopper = null;
 function setSending(on) {  // ➤ turns into ■ Stop while Neural is answering
-  send.textContent = on ? "■" : "➤";
+  send.replaceChildren(icon(on ? "stop" : "up", 20));
   send.setAttribute("aria-label", on ? "Stop" : "Send");
   send.title = on ? "Stop" : "";
   send.disabled = on ? false : !input.value.trim();
@@ -650,6 +701,8 @@ async function sendMessage(text) {
   autoGrow();
   setSending(true);
 
+  const where = openCard()?.card;
+  const step = where && `Step ${where.now.n} of ${where.now.of}: ${where.now.title}. The question was: ${where.question || ""}`;
   const userMsg = addUser(text);  // show your message right away
   const wasResearch = researchNext;
   const typing = showTyping();
@@ -657,7 +710,7 @@ async function sendMessage(text) {
 
   let live = null, liveText = "", drawing = 0;
   try {
-    const data = await streamChat({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
+    const data = await streamChat({ message: text, step, conversation_id: currentId, agent: targetAgent, app: targetApp,
                              ultron: ultronOn, research: researchNext ? "force" : store.get("neural-research") !== "off",
                              style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" },
       (t) => {  // words arriving: show them under the thinking orb
@@ -674,7 +727,8 @@ async function sendMessage(text) {
     addBot(data.answer, data.source, data.id, text, null, !liveText,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
              route: data.route, quiz: data.quiz, cards: data.cards, ask: data.ask, slides: data.slides,
-             action: data.action, image: data.image, steps: data.steps, secs: data.secs, ultron: data.ultron });
+             action: data.action, image: data.image, steps: data.steps, secs: data.secs, ultron: data.ultron,
+             howto: data.howto, cid: data.conversation_id });
     pulseAgents(data.agent, data.consulted);
     lastAnswer = data.answer;
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
@@ -1155,7 +1209,7 @@ function setTarget(id) {
   else pill.append(icon(a ? a.id : "neural", 14), a ? ` Asking ${a.name} directly ✕` : " Neural · picks the best agent ▾");
   pill.classList.toggle("set", !!a);
   if (a) pill.style.setProperty("--agent", a.color); else pill.style.removeProperty("--agent");
-  input.placeholder = a ? `Ask the ${a.name} agent...` : "Message Neural...";
+  nameInput();
   $("#target-menu").hidden = true;
 }
 
@@ -1485,13 +1539,13 @@ let researchNext = false;
 
 function closePlus() {
   plusMenu.hidden = true; pmSub.hidden = true;
-  $("#plus-btn").classList.remove("open"); $("#plus-btn").textContent = "＋";
+  $("#plus-btn").classList.remove("open");
 }
 $("#plus-btn").onclick = (e) => {
   e.stopPropagation();
   const open = plusMenu.hidden;
   closePlus();
-  if (open) { plusMenu.hidden = false; $("#plus-btn").classList.add("open"); $("#plus-btn").textContent = "✕"; }
+  if (open) { plusMenu.hidden = false; $("#plus-btn").classList.add("open"); }
 };
 document.addEventListener("click", (e) => { if (!e.target.closest("#plus-menu, #plus-btn")) closePlus(); });
 document.addEventListener("keydown", (e) => {
@@ -2717,7 +2771,7 @@ function voiceStop() {
   dropOrb(voice.orb); voice.orb = null;
   $("#voice-mode").hidden = true;
 }
-$("#voice-btn").onclick = voiceStart;
+$("#voice-btn").onclick = () => { closePlus(); voiceStart(); };
 $("#voice-end").onclick = voiceStop;
 $("#voice-orb").onclick = () => { if (voice.on && voice.quiet >= 3) { voice.quiet = 0; voiceListen(); } else if (voice.on) { speechSynthesis.cancel(); } };
 

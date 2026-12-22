@@ -139,7 +139,7 @@ class StepsView {
     for (const s of steps) v.add(s.title, s.detail, s.links);
     const time = secs >= 60 ? `${Math.floor(secs / 60)}m ${Math.round(secs % 60)}s` : `${Math.round(secs)}s`;
     const thought = steps.some((s) => s.thinking);
-    v.title(thought ? `Thought for ${time}` : secs >= 1 ? `See the steps · ${time}` : "See the steps");
+    v.title(thought ? `Thought for ${time}` : secs >= 1 ? `How I got this · ${time}` : "How I got this");
     return v.el;
   }
 }
