@@ -40,10 +40,13 @@ class Connection:
         cmd = [expand(self.spec["command"])] + [expand(a) for a in self.spec.get("args", [])]
         cmd[0] = shutil.which(cmd[0]) or cmd[0]  # npx -> npx.cmd on Windows
         env = {**os.environ, **(self.spec.get("env") or {})}
+        # Its own process group, so Ctrl+C in a terminal stops Neural's answer and not the server.
+        apart = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+                 else {"start_new_session": True})
         try:
             self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                         errors="replace", bufsize=1, cwd=BASE_DIR, env=env)
+                                         errors="replace", bufsize=1, cwd=BASE_DIR, env=env, **apart)
         except (OSError, ValueError) as e:
             raise MCPError(f"Couldn't start {cmd[0]}: {e}")
         threading.Thread(target=self._read, daemon=True).start()

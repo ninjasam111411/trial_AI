@@ -270,6 +270,20 @@ on this computer. It looks for an "abliterated" Qwen, like `ollama pull huihui_a
 Settings. Works on Windows, Mac and Linux. Neural still reads your notes, files and lookups; Ultron thinks and writes.
 Its safety limits were removed by its makers, so double-check what it says. It's off until you turn it on, in each browser.
 
+## ⌨️ Neural in the terminal (builds Roblox games)
+
+1. Open Ollama. Your model needs to support tools, like `ollama pull qwen3.5:9b`.
+2. Open Roblox Studio with a game in it. Turn on **Assistant → … → Manage MCP Servers → Enable Studio as MCP server** (once).
+3. Double-click `neural.bat` (Windows) or `neural.command` (Mac). Run `start` once first, so Python is set up.
+4. Say what to build: `make a coin that gives 10 points when I touch it`.
+
+It looks at your game, writes the scripts, playtests for 6 seconds, and fixes errors it finds (up to 3 tries). It asks first
+before it runs code that looks like it deletes things, adds store assets, or uses another MCP server. That check looks for known
+commands, so save your place before a big job. **Ctrl+C** stops it. `/mcp add NAME COMMAND` connects any other MCP server, and
+`/help` lists the rest. `NEURAL_TERMINAL_CONTEXT=32768` gives it a longer memory if your computer has room.
+
+Check it without Ollama or Studio: `python test_cli.py`.
+
 ## 💭 See the steps
 
 Click **Thought for 12s** (or **See the steps**) above any answer to see what Neural did: what it read, what it looked up, the exact
@@ -400,6 +414,7 @@ running Neural (not uploaded to GitHub). Your browser keeps a cookie
 | `encyclopedia.py` | The offline Wikipedia search |
 | `research.py` | Looking up unknown questions on Wikipedia and getting back to you |
 | `mcp_server.py`, `mcp_client.py` | Neural as an MCP server, and connecting other MCP servers |
+| `neural_cli.py` | Neural in the terminal, building with MCP tools |
 | `model.py` | The transformer (RoPE, SwiGLU, RMSNorm, KV cache) and size presets |
 | `tokenizer.py` | Neural's own byte-level BPE tokenizer |
 | `train.py` | Pretraining and chat training (`--resume` keeps learning) |
