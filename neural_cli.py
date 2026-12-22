@@ -713,6 +713,7 @@ HELP = """
   /tools              every tool; /tools NAME turns one more on
   /box                the VM, a sealed computer where it tries code (/box setup, /box reset, /box off)
   /new                start over with an empty chat
+  /status             is everything on?
   /app                open the Neural window
   /log                the app's last messages
   /exit               close Neural
@@ -766,6 +767,28 @@ def mcp_command(box, words):
             print(f"  {name}  " + (green(f"{len(live[name].tools)} tools") if name in live else red("not connected")))
         if not box.m.config():
             print("  None yet.\n" + STUDIO_HELP)
+
+
+def show_status(box, agent):
+    """Is everything on? And what to do about what isn't."""
+    port = os.environ.get("PORT", 5000)
+    try:
+        app = b'"Neural"' in requests.get(f"http://127.0.0.1:{port}/manifest.webmanifest", timeout=3).content
+    except requests.RequestException:
+        app = False
+    try:
+        models, why = list_models(), ""
+    except ModelError as e:
+        models, why = [], str(e)
+    vm = testbox.status()
+    studio = box.find_studio() if box.roblox() else None
+    rows = [("App", app, f"http://127.0.0.1:{port}", "Not running. Open start.bat."),
+            ("Models", bool(models), f"{len(models)} that can use tools", why or f"In a terminal, run: ollama pull {SUGGESTED}"),
+            ("Model", bool(agent.model), clean(agent.model["name"]) if agent.model else "", "Type /model to pick one."),
+            ("VM", vm["state"] in ("on", "off"), "on" if vm["state"] == "on" else "ready, turns on when it's needed", vm["help"]),
+            ("Roblox", bool(studio), "connected", "Only for building games: open Studio, then type /connect.")]
+    for name, ok, good, bad in rows:
+        print(f"  {(green('on ') if ok else amber('off'))} {name:<8}{dim(good if ok else bad)}")
 
 
 def box_command(box, words):
@@ -860,6 +883,8 @@ def main():
                 show_connections(box, box.connect())
             elif words[0] == "/mcp":
                 mcp_command(box, words[1:])
+            elif words[0] in ("/status", "/check"):
+                show_status(box, agent)
             elif words[0] in ("/app", "/open"):
                 window.open_window(f"http://127.0.0.1:{os.environ.get('PORT', 5000)}")
             elif words[0] == "/log":

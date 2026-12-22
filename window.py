@@ -59,7 +59,94 @@ def app_command(url):
     return None
 
 
+def _find_windows(programs, title_ok):
+    """Windows only: the open windows of these programs whose title fits."""
+    if os.name != "nt":
+        return []
+    import ctypes
+    from ctypes import wintypes as w
+    user, kernel = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+    proc = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    user.EnumWindows.argtypes = [proc, w.LPARAM]
+    user.IsWindowVisible.argtypes = [w.HWND]
+    user.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    user.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    kernel.OpenProcess.argtypes, kernel.OpenProcess.restype = [w.DWORD, w.BOOL, w.DWORD], w.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    found = []
+
+    def each(hwnd, _):
+        text = ctypes.create_unicode_buffer(512)
+        if user.IsWindowVisible(hwnd) and user.GetWindowTextW(hwnd, text, 512) and title_ok(text.value):
+            pid = w.DWORD()
+            user.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            h = kernel.OpenProcess(0x1000, False, pid.value)      # (may only ask for the program's name)
+            if h:
+                path, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
+                if kernel.QueryFullProcessImageNameW(h, 0, path, ctypes.byref(size)) and \
+                        path.value.replace("/", "\\").rsplit("\\", 1)[-1].lower() in programs:
+                    found.append(hwnd)
+                kernel.CloseHandle(h)
+        return True
+    user.EnumWindows(proc(each), 0)
+    return found
+
+
+def _neural_windows():
+    """Neural's own windows. A normal browser window ends in "- Google Chrome", so your tabs never match."""
+    return _find_windows({"chrome.exe", "msedge.exe", "brave.exe"},
+                         lambda t: t in ("Neural", "Neural's VM") or t.endswith(" - Neural"))
+
+
+def show_open_window():
+    """Bring Neural's window to the front if there is one, so a second one isn't opened."""
+    try:
+        found = _neural_windows()
+        if not found:
+            return False
+        import ctypes
+        from ctypes import wintypes as w
+        user = ctypes.WinDLL("user32")
+        for f in (user.IsIconic, user.SetForegroundWindow):
+            f.argtypes = [w.HWND]
+        user.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+        if user.IsIconic(found[0]):
+            user.ShowWindow(found[0], 9)        # un-minimize
+        user.SetForegroundWindow(found[0])
+        return True
+    except Exception:  # noqa: BLE001  (a nicety: it must never stop Neural from starting)
+        return False
+
+
+def _close(windows):
+    import ctypes
+    from ctypes import wintypes as w
+    post = ctypes.WinDLL("user32").PostMessageW
+    post.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    for h in windows:
+        post(h, 0x0010, 0, 0)                   # the same as clicking its X
+    return len(windows)
+
+
+def close_windows():
+    try:
+        return _close(_neural_windows()) if os.name == "nt" else 0
+    except Exception:  # noqa: BLE001  (a nicety: it must never stop Neural from starting)
+        return 0
+
+
+def close_docker_window():
+    """Docker's big window, when it pops up because Neural started Docker. Docker itself keeps running."""
+    try:
+        return _close(_find_windows({"docker desktop.exe"}, lambda t: t.startswith("Docker Desktop"))) if os.name == "nt" else 0
+    except Exception:  # noqa: BLE001  (a nicety: it must never stop Neural from starting)
+        return 0
+
+
 def open_window(url):
+    if show_open_window():
+        return
     cmd = None if os.environ.get("NEURAL_WINDOW") == "0" else app_command(url)
     if cmd:
         try:

@@ -129,6 +129,13 @@ def one_terminal():
 
 services = None
 if __name__ == "__main__":
+    if not os.environ.get("HOST") and app_is_up():      # opened twice: one Neural is enough
+        import window
+        print("\n  Neural is already running, so I'm showing you its window.")
+        print("  To run it from this terminal instead, click Quit Neural in the app, then open start again.\n")
+        window.open_window(URL)
+        time.sleep(6)
+        sys.exit(0)
     try:
         if not os.environ.get("HOST"):      # (a hosted server looks after its own programs)
             import services as _services

@@ -359,7 +359,7 @@ async function deleteNotebook(nb) {
 // ---------------------------------------------------------------- notebook
 function setTitle() {
   $("nbTitle").textContent = `${S.nb.emoji} ${S.nb.name}`;
-  document.title = `${S.nb.name} - Notebooks`;
+  document.title = `${S.nb.name} - Neural`;
 }
 async function openNotebook(id) {
   let data;

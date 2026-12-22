@@ -10,6 +10,33 @@ function useLook(name) {
 useLook(lookNow());
 addEventListener("load", () => useLook(lookNow()));
 addEventListener("storage", (e) => { if (e.key === "neural-look") useLook(lookNow()); });
+// Neural closed? Say so, and carry on in this same window when it's started again.
+(() => {
+  let boot = null, missed = 0, bar = null;
+  const typed = () => [...document.querySelectorAll("textarea")].some((t) => t.value.trim() && !t.closest("[hidden]"));
+  async function look() {
+    if (document.hidden) return;
+    let now = null;
+    try { const r = await fetch("/api/here", { cache: "no-store" }); now = r.ok ? (await r.json()).boot : boot || "?"; } catch (_) { /* it's closed */ }
+    if (now === null) {
+      if (++missed === 2 && !document.querySelector(".bye") && !window.neuralRestarting) {
+        bar = document.createElement("div");
+        bar.className = "gone-bar";
+        bar.setAttribute("role", "status");
+        bar.textContent = "Neural is closed. Open start.bat, and this window comes back by itself.";
+        document.body.append(bar);
+      }
+      return;
+    }
+    const again = missed >= 2 || (boot && now !== boot);
+    boot = now; missed = 0;
+    bar?.remove(); bar = null;
+    if (again && !typed()) location.reload();      // (never throws away what you're writing)
+  }
+  setInterval(look, 4000);
+  addEventListener("visibilitychange", look);
+  addEventListener("load", look);
+})();
 function lookPicker(box) {
   box.className = "looks";
   box.setAttribute("role", "radiogroup");
