@@ -1,0 +1,78 @@
+/* Notebooks as a binder. Every notebook is a tab, and its color is used for everything on its page. */
+html[data-theme="dark"] { --page: var(--desk); --panel: var(--sheet); --soft: var(--raise); --soft2: var(--raise2); --line: #30363E; --text: var(--words);
+  --muted: var(--quiet); --faint: #8893A0; --accent: var(--tab, #FFB648); --accentSoft: color-mix(in srgb, var(--accent) 16%, var(--sheet)); --onAccent: var(--ink);
+  --hl: color-mix(in srgb, var(--accent) 24%, var(--sheet)); --hlEdge: var(--accent); --dark: #E8EBEE; --onDark: #14181C; }
+html[data-theme="light"] { --page: var(--desk); --panel: var(--sheet); --soft: var(--raise); --soft2: var(--raise2); --line: #D5DCE3; --text: var(--words);
+  --muted: var(--quiet); --faint: #6B7785; --accent: color-mix(in srgb, var(--tab, #FFB648) 48%, #101316); --onAccent: #fff;
+  --accentSoft: color-mix(in srgb, var(--tab, #FFB648) 18%, #fff); --hl: color-mix(in srgb, var(--tab, #FFB648) 28%, #fff); --hlEdge: var(--accent); }
+body { font-family: "Onest", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--desk); }
+button, input, textarea, select { font-family: inherit; }
+#nbApp { display: block; height: 100vh; height: 100dvh; }
+
+/* inside the sheet */
+#top { min-height: 52px; padding: 6px 14px 6px 18px; border-bottom: 1px solid var(--line); }
+#top .topBrand { display: none; }
+.nbTitle { font-size: 18px; font-weight: 800; padding-left: 6px; margin-left: -6px; }
+.pill { border: 0; border-radius: 8px; }
+#tip { border-radius: 12px; }
+#nbView { padding: 0; gap: 0; }
+.panel, #chatPane { border: 0; border-radius: 0; background: transparent; }
+#sourcesPane, #studioPane { background: var(--leaf); }
+.panelHead { min-height: 52px; border-bottom: 0; }
+.panelHead h2 { font-size: 15px; font-weight: 700; }
+.divider { margin: 16px 0 8px; }
+#chatPane { position: relative; padding-left: 40px; }
+#chatPane::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 20px; pointer-events: none;
+  background: radial-gradient(circle at center, var(--desk) 9.5px, transparent 10px) 0 48px / 20px 20px no-repeat,
+    radial-gradient(circle at center, var(--desk) 9.5px, transparent 10px) 0 50% / 20px 20px no-repeat,
+    radial-gradient(circle at center, var(--desk) 9.5px, transparent 10px) 0 calc(100% - 48px) / 20px 20px no-repeat; }
+
+/* chat: your short questions read like headings, long ones sit in a block */
+.chatHero h1 { font-size: 34px; font-weight: 800; line-height: 1.12; letter-spacing: -.01em; }
+.msg.user { justify-content: flex-start; margin-top: 14px; }
+.msg.user .bubble { background: var(--soft); border-radius: 12px; max-width: 100%; }
+.msg.user.short .bubble { background: none; padding: 0; font-size: 25px; font-weight: 800; line-height: 1.2; }
+.msg.assistant { padding-left: 0; }
+.msg.assistant::before { display: none; }
+.msg.assistant .md { font-size: 16px; }
+.cite:hover, .sendBtn, .primaryPill { color: var(--onAccent); }
+.primaryPill, .outlinePill, .darkPill, .pillBtn, .textBtn, .tonalPill { border-radius: 12px; }
+.primaryPill, .darkPill { background: var(--accent); color: var(--onAccent); font-weight: 700; }
+.outlinePill, .pillBtn { border-color: transparent; background: var(--soft); }
+.outlinePill:hover, .pillBtn:hover { background: var(--soft2); }
+.chip { border-radius: 12px; border-color: transparent; background: var(--soft); }
+.chip:hover { background: var(--soft2); }
+#composer { background: var(--soft); border: 1px solid transparent; border-radius: 12px; box-shadow: none; }
+#composer:focus-within { border-color: var(--accent); box-shadow: none; }
+.sendBtn { border-radius: 10px; }
+.modeBar button, .modeChip { border-radius: 8px; }
+.modeBar button.on { border-color: transparent; }
+.speedBar div { background: var(--accent); }
+.steps summary:hover { background: var(--soft); }
+.steps ol { border-left-color: var(--line); }
+.steps a { color: var(--accent); }
+.codeBox { background: var(--desk); border-color: transparent; }
+html[data-theme="light"] .codeBox { background: var(--soft); }
+.modalBox { border-radius: 12px; }
+html[data-theme="dark"] .src .ico { background: var(--soft2) !important; color: var(--text) !important; }
+.src:hover, .out:hover { background: var(--soft); }
+
+/* All notebooks: a drawer with search, for when there are more than fit */
+#nbSide { display: none; position: fixed; inset: 0 auto 0 0; width: min(320px, 88vw); z-index: 60; background: var(--leaf); border: 0; padding: 16px 12px;
+  box-shadow: 0 0 0 100vmax rgba(8, 10, 12, .6); }
+#nbApp.sideShown #nbSide { display: flex; }
+.sideHead { padding: 0 6px; }
+.sideHead b { flex: 1; font-size: 18px; font-weight: 800; }
+.sideSearch { background: var(--soft); }
+.sideItem { min-height: 42px; border-radius: 12px; }
+.sideItem .dot { flex: none; width: 10px; height: 24px; border-radius: 3px; background: var(--c); }
+
+@media (max-width: 1000px) { #chatPane { padding-left: 0; order: -1; } #chatPane::before { display: none; } }
+@media (max-width: 820px) {
+  #top { padding-left: 12px; }
+  #modelPill { display: none; }
+  #messages { padding: 16px 14px; }
+  .msg.user.short .bubble { font-size: 21px; }
+}
+#input:focus-visible { outline: none; }
+html[data-theme="dark"] .pill.warn { color: var(--amber); }

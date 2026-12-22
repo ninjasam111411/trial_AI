@@ -372,6 +372,7 @@ async function openNotebook(id) {
   $("nbView").hidden = false;
   ["nbTitle", "exportBtn", "nbMenuBtn"].forEach((x) => ($(x).hidden = false));
   setTitle();
+  renderSide();
   closeSourceView();
   closeOutput();
   renderSources();
@@ -774,6 +775,7 @@ showUltron();
 const MODES = { facts: "📚 Facts · from your sources", opinion: "💭 Opinion", talk: "💬 Talking · no facts" };
 function messageEl(m) {
   const d = el("div", `msg ${m.role}`);
+  if (m.role === "user" && m.content.length <= 110 && !m.content.includes("\n")) d.classList.add("short");
   if (m.role === "user") {
     d.appendChild(el("div", "bubble")).textContent = m.content;
     return d;
@@ -1910,23 +1912,18 @@ $("chatMenuBtn").onclick = () => menu($("chatMenuBtn"), [
 ]);
 // the panel buttons open AND close their panel
 document.querySelectorAll(".collapse").forEach((b) => (b.onclick = () => togglePane(b.dataset.pane, !lsGet("nbCollapsed", {})[b.dataset.pane])));
-// left sidebar (your notebooks): hide it for more room, bring it back from the top bar
-const narrow = () => matchMedia("(max-width: 820px)").matches;
-function setSide(hidden) {
-  const app = $("nbApp");
-  if (narrow()) { app.classList.toggle("sideShown", !hidden); return; }
-  app.classList.toggle("sideHidden", hidden);
-  lsSet("nbSideHidden", hidden);
+// "All" opens the full list of notebooks, with search
+function setSide(open) {
+  $("nbApp").classList.toggle("sideShown", open);
+  if (open) $("sideSearch").focus(); else if ($("nbSide").contains(document.activeElement)) $("tabAll").focus();
 }
-document.querySelectorAll(".sideBrand, .topBrand").forEach((a) => {
-  a.title = "Hide / show your notebooks";
-  a.onclick = (e) => {
-    e.preventDefault();
-    setSide(narrow() ? $("nbApp").classList.contains("sideShown") : !$("nbApp").classList.contains("sideHidden"));
-  };
+$("tabAll").onclick = () => setSide(true);
+$("sideX").onclick = () => setSide(false);
+$("tabNew").onclick = () => newNotebook();
+$("sideList").addEventListener("click", (e) => { if (!e.target.closest(".iconBtn")) setSide(false); });
+document.addEventListener("pointerdown", (e) => {
+  if ($("nbApp").classList.contains("sideShown") && !$("nbSide").contains(e.target) && !$("menu").contains(e.target) && $("dialog").hidden) setSide(false);
 });
-$("sideList").addEventListener("click", () => { if (narrow()) setSide(true); });
-if (lsGet("nbSideHidden", false)) $("nbApp").classList.add("sideHidden");
 document.querySelectorAll("[data-expand]").forEach((b) => (b.onclick = () => togglePane(b.dataset.expand, false)));
 $("selectAll").onchange = async (e) => {
   const on = e.target.checked;
@@ -1954,6 +1951,7 @@ $("nbTitle").onblur = async () => {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || !$("dialog").hidden || document.fullscreenElement) return;
   if (!$("menu").hidden) return closeMenu();
+  if ($("nbApp").classList.contains("sideShown")) return setSide(false);
   if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
   if (S.view) closeOutput(); else if (S.srcView) closeSourceView();
 });
@@ -1974,35 +1972,76 @@ loadStatus();
 const startId = location.hash.slice(1);
 if (startId === "new") newNotebook(); else if (startId) openNotebook(startId); else showHome();
 
-// ---------------------------------------------------------------- sidebar (notebooks listed like chats)
+// ---------------------------------------------------------------- the tabs on top (one per notebook)
+const TAB_COLORS = ["#4CC38A", "#DDD04A", "#6AA5F8", "#F08FB0", "#4FC7CF", "#F39A5B", "#A9CF5E", "#E58A8A"];
+// A notebook keeps its color: it gets the least used one the first time it's seen.
+function tabColors(list) {
+  const known = lsGet("nbColors", {}), out = {};
+  for (const n of list) if (known[n.id] !== undefined) out[n.id] = known[n.id];
+  for (const n of list) {
+    if (out[n.id] !== undefined) continue;
+    const used = TAB_COLORS.map((_, i) => Object.values(out).filter((v) => v === i).length);
+    out[n.id] = used.indexOf(Math.min(...used));
+  }
+  lsSet("nbColors", out);
+  return (id) => TAB_COLORS[out[id]] || TAB_COLORS[0];
+}
+const nbMenu = (anchor, nb) => menu(anchor, [["edit", "Rename", () => renameNotebook(nb)], ["trash", "Delete", () => deleteNotebook(nb), "danger"]]);
 async function renderSide() {
   let list = [];
   try { list = (await api("/api/nb")).notebooks; } catch (_) { return; }
+  list.sort((a, b) => a.created - b.created || (a.id < b.id ? -1 : 1));   // tabs stay where they are
+  const color = tabColors(list), here = S.nb && S.nb.id;
+  const tabs = $("nbTabs"), at = tabs.scrollLeft;
+  tabs.innerHTML = "";
+  const chat = el("div", "bTab grad", '<a class="open" href="/">Chat</a>');
+  tabs.appendChild(chat);
+  let mine = null;
+  for (const nb of list) {
+    const on = nb.id === here;
+    const t = el("div", "bTab" + (on ? " on" : ""));
+    t.style.setProperty("--c", color(nb.id));
+    const open = btn("open", esc(nb.name), () => { if (!S.nb || S.nb.id !== nb.id) openNotebook(nb.id); });
+    open.title = `${nb.name} · ${nb.sources} source${nb.sources === 1 ? "" : "s"}`;
+    t.appendChild(open);
+    if (on) {
+      open.setAttribute("aria-current", "page");
+      const more = btn("more", ic("more"), (e) => { e.stopPropagation(); nbMenu(more, nb); }, "Rename or delete");
+      t.appendChild(more);
+      mine = t;
+    }
+    tabs.appendChild(t);
+  }
+  tabs.scrollLeft = at;
+  if (mine) {
+    document.documentElement.style.setProperty("--tab", color(here));
+    const a = mine.getBoundingClientRect(), b = tabs.getBoundingClientRect();
+    if (a.left < b.left) tabs.scrollLeft += a.left - b.left - 40;
+    else if (a.right > b.right) tabs.scrollLeft += a.right - b.right + 40;
+  }
   const q = $("sideSearch").value.trim().toLowerCase();
   const nav = $("sideList");
   nav.innerHTML = "";
   const shown = list.filter((n) => !q || n.name.toLowerCase().includes(q));
   if (!shown.length) nav.appendChild(el("div", "sideEmpty", q ? "No matches." : "No notebooks yet."));
   shown.forEach((nb) => {
-    const item = el("div", "sideItem" + (S.nb && S.nb.id === nb.id ? " on" : ""),
-      `<span class="em">${esc(nb.emoji)}</span><span class="nm">${esc(nb.name)}</span>`);
-    item.title = `${nb.name} · ${nb.sources} source${nb.sources === 1 ? "" : "s"}`;
-    item.onclick = () => openNotebook(nb.id);
-    const mb = btn("iconBtn", ic("more"), (e) => {
-      e.stopPropagation();
-      menu(mb, [["edit", "Rename", () => renameNotebook(nb)], ["trash", "Delete", () => deleteNotebook(nb), "danger"]]);
-    }, "More");
-    item.appendChild(mb);
+    const item = el("div", "sideItem" + (nb.id === here ? " on" : ""), '<span class="dot"></span>');
+    item.style.setProperty("--c", color(nb.id));
+    const open = btn("nm", esc(nb.name), () => openNotebook(nb.id));
+    open.style.textAlign = "left";
+    const mb = btn("iconBtn", ic("more"), (e) => { e.stopPropagation(); nbMenu(mb, nb); }, "Rename or delete");
+    item.append(open, mb);
     nav.appendChild(item);
   });
 }
+// The mouse wheel moves through the tabs when there are more than fit.
+$("nbTabs").addEventListener("wheel", (e) => {
+  if (!e.deltaX && $("nbTabs").scrollWidth > $("nbTabs").clientWidth) { $("nbTabs").scrollLeft += e.deltaY; e.preventDefault(); }
+}, { passive: false });
 {
-  const _open = openNotebook;
-  openNotebook = async (id) => { await _open(id); renderSide(); };
   const _rename = renameNotebook;
   renameNotebook = async (nb) => { await _rename(nb); renderSide(); };
 }
-$("sideNew").onclick = () => newNotebook();
 // 📚 Facts / 💭 Opinion / 💬 Talk switch (Auto picks for each message)
 function setMode(m) {
   lsSet("nbMode", m);

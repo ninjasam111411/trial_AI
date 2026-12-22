@@ -2299,7 +2299,7 @@ function flashcardDeck(cards) {
 
 function confetti(parent) {
   const box = el("div", "confetti");
-  const colors = ["#a78bfa", "#38bdf8", "#4ade80", "#facc15", "#f472b6"];
+  const colors = ["#FFB648", "#38bdf8", "#4ade80", "#facc15", "#f472b6"];
   for (let k = 0; k < 40; k++) {
     const p = el("i");
     p.style.left = Math.random() * 100 + "%";
