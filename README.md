@@ -263,6 +263,20 @@ On other computers, Genius Mini and Genius run full size (a much bigger download
 - `python smarttest.py` scores how smart it is on your computer (20 questions).
 - `python test_smart.py` checks the logic without a download.
 
+## 🤖 Ultron
+
+**➕ → Enable Ultron** (or Settings, or the 🤖 button in Notebooks). Uses a thinking model from [Ollama](https://ollama.com)
+on this computer. It looks for an "abliterated" Qwen, like `ollama pull huihui_ai/qwen3.5-abliterated:9b`; pick a different one in
+Settings. Works on Windows, Mac and Linux. Neural still reads your notes, files and lookups; Ultron thinks and writes.
+Its safety limits were removed by its makers, so double-check what it says. It's off until you turn it on, in each browser.
+
+## 💭 See the steps
+
+Click **Thought for 12s** (or **See the steps**) above any answer to see what Neural did: what it read, what it looked up, the exact
+math, and its thinking. You can open it while it's still thinking. Chats from before this update don't have steps saved.
+
+Code always goes in a box with **Copy** and **Save file**, in every chat, even when the model forgets to format it.
+
 ## 📖 Offline encyclopedia
 
 **🧠 Brain & training → 📖 Offline encyclopedia → Download it** gets all of

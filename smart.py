@@ -38,7 +38,7 @@ How to answer:
 - Things may have happened after you were trained. For recent events use the reference material, or say your info may be out of date.
 - If the user is wrong about something, say so kindly and explain.
 - For homework, teach: show the steps so they understand it, not just the answer.
-- Format with short paragraphs, "- " bullets, numbered steps and **bold**. Put code in ``` blocks with the language. Write math in plain text like x^2 or 3/4, never LaTeX."""
+- Format with short paragraphs, "- " bullets, numbered steps and **bold**. Always put code, commands and file contents in ``` blocks with the language, even one line. Write math in plain text like x^2 or 3/4, never LaTeX."""
 
 FOCUS = """
 The reader has ADHD, so also:
@@ -76,6 +76,38 @@ def _status(text):
     cb = getattr(STREAM, "status", None)
     if cb:
         cb(text)
+
+
+class Steps:
+    """What Neural did to get an answer, so you can open it and see."""
+
+    def __init__(self):
+        self.all = []
+
+    def add(self, title, detail="", links=(), **more):
+        step = {"title": title, "detail": str(detail or "").strip()[:12000], "links": list(links), **more}
+        self.all.append(step)
+        cb = getattr(STREAM, "step", None)
+        if cb and not more.get("thinking"):  # (thinking already arrived word by word)
+            cb(step)
+
+
+CRISIS_RE = re.compile(
+    r"\b(kill(ing)? my ?self|suicid(e|al)|end(ing)? my (own )?life|want(ed)? to die|wanna die|"
+    r"don'?t want to (live|be alive|be here any ?more)|better off dead|"
+    r"(hurt(ing)?|harm(ing)?|cut(ting)?) my ?self (on purpose|again|tonight|right now)|self[- ]?harm(ing)?)\b", re.I)
+ABOUT_ME_RE = re.compile(r"\b(i|i'?m|im|i'?ve|me|myself|my)\b", re.I)
+CRISIS = ("I'm really glad you told me. This matters more than anything else we could talk about, and you deserve "
+          "a real person with you for it.\n\n**Please reach out to someone right now:**\n"
+          "- Someone you trust who can be with you: a parent, a friend, a teacher or a counselor\n"
+          "- In the US, call or text **988** any time. It's free. In another country, findahelpline.com lists numbers\n"
+          "- If you're in danger right now, call **911** or your local emergency number\n\n"
+          "Are you safe right now?")
+
+
+def needs_care(message):
+    """Someone talking about hurting themselves gets people who can help, never a model's guess."""
+    return bool(CRISIS_RE.search(message) and ABOUT_ME_RE.search(message)) and len(message) < 2000
 
 
 def is_hard(message):
@@ -286,23 +318,29 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
     about = about or {}
     history = list(history)
     blocks, sources, consulted = [], [], []
+    steps = Steps()
+    who_writes = getattr(model, "name", None) or (getattr(model, "info", None) or {}).get("base") or "the Smart model"
 
     docs = from_files(files, message) if files else []
     for name, text in docs:
         blocks.append((f'File the user attached: "{name}"', text))
         consulted.append("files")
+        steps.add(f"📎 Read your file {name}", f"{len(text):,} characters")
     notes = from_notes(classes_data, message)
     if notes:
         blocks.append((f"The user's own notes from {notes[0]}", notes[1]))
         consulted.append("classes")
+        steps.add(f"📓 Read your notes from {notes[0]}", notes[1][:1500])
     taught, facts = from_memory(brain, message, examples)
     if taught:
         blocks.append(("Answers the user taught you or liked before (trust these)", "\n\n".join(taught)))
         consulted.append("memory")
+        steps.add("💡 Remembered what you taught me", "\n\n".join(taught)[:1500])
     past = from_past_chats(convos, message, cid)
     if past:
         blocks.append(("From the user's earlier chats with you", "\n\n".join(past)))
         consulted.append("memory")
+        steps.add("🕘 Checked our earlier chats", "\n\n".join(past)[:1500])
 
     query = None
     if force_lookup and not research.is_personal(message):
@@ -314,6 +352,9 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
         for title, url, text in look_up(brain, query, message, online):
             blocks.append((f"Encyclopedia: {title}", text))
             sources.append({"title": title, "url": url})
+        steps.add(f"🔎 Looked up “{query}”", "\n\n".join(f"{t}: {b[:500]}..." for t, b in
+                  ((s["title"], next(x for n, x in blocks if n == f"Encyclopedia: {s['title']}")) for s in sources))
+                  or "Nothing useful came up.", [s for s in sources if s["url"]])
         if sources:
             consulted.append("research" if sources[0]["url"] else "wiki")
     if facts and not sources:
@@ -323,9 +364,13 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
     worked = calculate(message)
     if worked:  # exact arithmetic, so it never has to guess
         blocks.append(("Calculator (exact)", worked))
+        steps.add("🧮 Did the math exactly", worked)
 
     now = dt.datetime.now()
     system = PERSONA.format(today=f"{now:%A, %B} {now.day}, {now.year}")
+    if getattr(model, "name", None) == "Ultron":
+        system += ("\n- You're running in Ultron mode, a stronger thinking model. Be direct and confident, but honest."
+                   "\n- If something could seriously hurt someone, say so clearly and don't give steps for it.")
     if style == "focus":
         system += "\n" + FOCUS
     elif style == "plain":
@@ -345,11 +390,14 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
     msgs = [{"role": "system", "content": system}] + trim_history(history) + [{"role": "user", "content": content}]
 
     cb, stopped = getattr(STREAM, "cb", None), getattr(STREAM, "stopped", None)
-    think = is_hard(message) or (subject or {}).get("id") == "math"
+    think = is_hard(message) or (subject or {}).get("id") == "math" or \
+        (getattr(model, "always_think", False) and len(message.split()) > 3)
     if think:
         _status("🧠 Thinking it through")
         text, worked_out, why = model.write(msgs, think=True, temperature=0.8, max_tokens=4000, cb=cb,
                                             stopped=stopped)
+        if worked_out:
+            steps.add("🧠 Thought it through", worked_out, thinking=True)
         if not text and why != "cancelled":  # ran out of room while thinking: answer from its notes
             _status("✍️ Writing it up")
             tail = worked_out[-6000:]
@@ -360,6 +408,7 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
         _status("✍️ Writing")
         text, _, why = model.write(msgs, temperature=0.7, max_tokens=1800, cb=cb, stopped=stopped)
 
+    steps.add(f"✍️ Wrote the answer with {who_writes}")
     if text and why == "length":
         text += "\n\n_(I ran out of room. Say \"keep going\" and I'll continue.)_"
     if text and sources:
@@ -367,7 +416,7 @@ def answer(brain, model, message, history=(), style="casual", files=(), about=No
         text += f"\n\n🔎 Looked up: {names}"
     who = {"files": "files", "classes": "classes", "research": "research", "wiki": "wiki"}
     agent = next((who[c] for c in consulted if c in who), (subject or {}).get("id") or "neural")
-    return {"answer": text, "sources": sources, "agent": agent, "thought": think,
+    return {"answer": text, "sources": sources, "agent": agent, "thought": think, "steps": steps.all,
             "consulted": [{"id": c, "score": 1.0} for c in dict.fromkeys(consulted)]}
 
 

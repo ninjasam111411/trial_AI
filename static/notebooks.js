@@ -119,7 +119,32 @@ function inline(s) {
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
     .replace(/\[(\d+)\]/g, '<button class="cite" data-n="$1" type="button">$1</button>');
 }
+// Code gets a box with Copy and Save buttons, same as the main chat (splitCode is in code.js).
+const CODE_EXT = { python: "py", py: "py", javascript: "js", js: "js", html: "html", css: "css", lua: "lua", luau: "lua", json: "json",
+  bash: "sh", sh: "sh", java: "java", c: "c", cpp: "cpp", "c++": "cpp", arduino: "ino", ino: "ino", sql: "sql" };
+function codeBox(lang, code) {
+  return `<div class="codeBox"><div class="codeHead"><span>${esc(lang || "code")}</span>
+    <button type="button" data-code="copy">⧉ Copy</button><button type="button" data-code="save" data-ext="${CODE_EXT[lang.toLowerCase()] || "txt"}">⬇ Save file</button></div>
+    <pre><code>${esc(code.replace(/\n$/, ""))}</code></pre></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-code]");
+  if (b) {
+    const code = b.closest(".codeBox").querySelector("code").textContent;
+    if (b.dataset.code === "copy") return toast((await copyText(code)) ? "Code copied." : "Couldn't copy. Select it and press Ctrl+C.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([code], { type: "text/plain" }));
+    a.download = "neural-code." + b.dataset.ext;
+    a.click();
+    return;
+  }
+  const c = e.target.closest(".md code");
+  if (c && !c.closest("pre") && !String(getSelection()) && (await copyText(c.textContent))) toast("Copied.");
+});
 function md(src) {
+  return splitCode(src).map((p) => ("code" in p ? codeBox(p.lang, p.code) : mdText(p.text))).join("");
+}
+function mdText(src) {
   const lines = esc(src || "").split("\n");
   let out = "", list = null, para = [], code = null, table = null;
   const flushPara = () => { if (para.length) { out += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
@@ -728,6 +753,24 @@ async function loadSuggestions() {
     for (const q of questions) $("suggest").appendChild(btn("chip", esc(q), () => send(q)));
   } catch (_) { /* optional */ }
 }
+// 🤖 Ultron is the same switch as in the main chat
+const ultronOn = () => { try { return localStorage.getItem("neural-ultron") === "on"; } catch (_) { return false; } };
+function showUltron() { const b = $("ultronBtn"); b.classList.toggle("on", ultronOn()); b.title = ultronOn() ? "Ultron is on. Click to turn it off." : "Enable Ultron: a thinking model from Ollama on this computer"; }
+$("ultronBtn").onclick = async () => {
+  const on = !ultronOn();
+  if (on) {
+    const st = await api("/api/ultron").catch((e) => ({ help: e.message }));
+    if (!st.ready) return toast(st.help, true);
+    let ok = false;
+    try { ok = localStorage.getItem("neural-ultron-ok") === "1"; } catch (_) { /* storage off */ }
+    if (!ok && !confirm(`Enable Ultron?\n\nIt uses ${st.model} from Ollama. It thinks before it answers, so it's smarter but slower.\n\nIts safety limits were removed by the people who made it, so it can say things that are wrong, offensive or unsafe. Double-check anything important.`)) return;
+    try { localStorage.setItem("neural-ultron-ok", "1"); } catch (_) { /* storage off */ }
+  }
+  try { localStorage.setItem("neural-ultron", on ? "on" : "off"); } catch (_) { /* storage off */ }
+  showUltron();
+  toast(on ? "Ultron enabled." : "Ultron is off.");
+};
+showUltron();
 const MODES = { facts: "📚 Facts · from your sources", opinion: "💭 Opinion", talk: "💬 Talking · no facts" };
 function messageEl(m) {
   const d = el("div", `msg ${m.role}`);
@@ -736,6 +779,8 @@ function messageEl(m) {
     return d;
   }
   if (m.mode && MODES[m.mode]) d.appendChild(el("div", `modeChip ${m.mode}`, MODES[m.mode]));
+  const steps = StepsView.saved(m.steps, m.secs || 0);
+  if (steps) d.appendChild(steps);
   const body = el("div", "md", md(m.content));
   d.appendChild(body);
   wireCites(body, m.cites || []);
@@ -747,7 +792,7 @@ function messageEl(m) {
       const n = await api(`/api/nb/${S.nb.id}/notes`, { json: { title: q.slice(0, 80), body: m.content } });
       S.notes.unshift(n); renderStudio(); toast("Saved to notes.");
     }),
-    btn("iconBtn", ic("copy"), () => { navigator.clipboard.writeText(m.content); toast("Copied."); }, "Copy"),
+    btn("iconBtn", ic("copy"), () => { copyText(m.content); toast("Copied."); }, "Copy"),
     btn("iconBtn", ic("thumbUp"), () => toast("Thanks for the feedback."), "Good response"),
     btn("iconBtn", ic("thumbDown"), () => toast("Thanks. A bigger model or rephrasing usually helps."), "Bad response"),
   );
@@ -776,15 +821,17 @@ async function send(text) {
   $("messages").appendChild(messageEl(userMsg));
   const bubble = el("div", "msg assistant");
   const inner = el("div", "md typing");
-  bubble.appendChild(inner);
+  const live = new StepsView(true);  // 💭 click to watch it think
+  live.el.hidden = true;
+  bubble.append(live.el, inner);
   $("messages").appendChild(bubble);
   const scroll = () => ($("messages").scrollTop = $("messages").scrollHeight);
   scroll();
-  let reply = "", cites = [], failed = null, mode = null;
+  let reply = "", cites = [], failed = null, mode = null, steps = null, secs = 0;
   try {
     const pick = lsGet("nbMode", "auto");
     const r = await fetch(`/api/nb/${S.nb.id}/chat`, { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, mode: pick === "auto" ? null : pick }) });
+      body: JSON.stringify({ message: text, mode: pick === "auto" ? null : pick, ultron: ultronOn() }) });
     if (!r.ok) { let e = {}; try { e = await r.json(); } catch (_) {} throw new Error(e.error || "Something went wrong."); }
     const reader = r.body.getReader();
     const dec = new TextDecoder();
@@ -802,6 +849,9 @@ async function send(text) {
         if (ev.cites) cites = ev.cites;
         if (ev.mode) { mode = ev.mode; bubble.dataset.mode = mode; }
         if (ev.t) { reply += ev.t; inner.innerHTML = md(reply); scroll(); }
+        if (ev.p) { live.el.hidden = false; live.add(ev.p.title, ev.p.detail); scroll(); }
+        if (ev.k) { live.el.hidden = false; live.think(ev.k); if (live.el.open) scroll(); }
+        if (ev.steps) { steps = ev.steps; secs = ev.secs; }
         if (ev.error) failed = ev.error;
       }
     }
@@ -814,7 +864,7 @@ async function send(text) {
   } else {
     const used = new Set([...reply.matchAll(/\[(\d+)\]/g)].map((x) => Number(x[1])));
     if (mode === "talk") reply = reply.replace(/\s*\[\d+\]/g, "");
-    const m = { role: "assistant", content: reply.trim(), cites: mode === "talk" ? [] : cites.filter((c) => used.has(c.n)), mode };
+    const m = { role: "assistant", content: reply.trim(), cites: mode === "talk" ? [] : cites.filter((c) => used.has(c.n)), mode, steps, secs };
     S.messages.push(m);
     bubble.replaceWith(messageEl(m));
     if (failed) toast(failed, true);
@@ -904,7 +954,7 @@ function outputMenu(n) {
     ["slides", "infographic"].includes(n.kind) ? ["print", "Print / save as PDF", () => printOutput(n)] : null,
     n.kind === "table" ? ["download", "Download CSV", () => downloadCSV(JSON.parse(n.body))] : null,
     ["file", "Convert to source", () => noteToSource(n)],
-    ["copy", "Copy text", () => { navigator.clipboard.writeText(noteText(n)); toast("Copied."); }],
+    ["copy", "Copy text", () => { copyText(noteText(n)); toast("Copied."); }],
     ["trash", "Delete", () => deleteOutput(n), "danger"],
   ].filter(Boolean);
 }
@@ -1109,7 +1159,7 @@ function textView(v, n, acts, editing) {
   };
   let on = editing;
   acts.prepend(btn("iconBtn", ic("edit"), () => { on = !on; show(on); }, "Edit"),
-    btn("iconBtn", ic("copy"), () => { navigator.clipboard.writeText(n.body); toast("Copied."); }, "Copy"));
+    btn("iconBtn", ic("copy"), () => { copyText(n.body); toast("Copied."); }, "Copy"));
   show(editing);
 }
 
@@ -1636,7 +1686,7 @@ VIEWS.table = (v, n, d) => {
   const filter = el("input");
   filter.placeholder = "Filter rows...";
   bar.append(filter, btn("pillBtn", `${ic("download")}CSV`, () => downloadCSV(d)), btn("pillBtn", `${ic("copy")}Copy`, () => {
-    navigator.clipboard.writeText([d.columns, ...d.rows].map((r) => r.join("\t")).join("\n"));
+    copyText([d.columns, ...d.rows].map((r) => r.join("\t")).join("\n"));
     toast("Copied. Paste it into Excel or Sheets.");
   }));
   const wrap = el("div", "tblWrap");
@@ -1956,11 +2006,11 @@ $("sideNew").onclick = () => newNotebook();
 // 📚 Facts / 💭 Opinion / 💬 Talk switch (Auto picks for each message)
 function setMode(m) {
   lsSet("nbMode", m);
-  document.querySelectorAll("#modeBar button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
+  document.querySelectorAll("#modeBar [data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
   $("input").placeholder = { auto: "Ask, chat, or ask for an opinion...", facts: "Ask about your sources...",
     opinion: "Ask for an opinion, essay or argument...", talk: "Just chat (no facts)..." }[m];
 }
-document.querySelectorAll("#modeBar button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+document.querySelectorAll("#modeBar [data-mode]").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 setMode(lsGet("nbMode", "auto"));
 $("sideSearch").oninput = () => renderSide();
 hydrate($("nbSide"));

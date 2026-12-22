@@ -141,6 +141,36 @@ check("quiz written by the model, bad questions dropped", len(r["quiz"]) == 3 an
 model.reply = "sorry"
 check("quiz falls back when the model slips up", "answer" in ask("quiz me on science"))
 
+# Ultron: used only when switched on, says what's wrong instead of quietly switching
+import ultron  # noqa: E402
+ultron.URL = "http://127.0.0.1:9"
+r = client.post("/api/chat", json={"message": "hello there friend", "ultron": True})
+check("Ultron without Ollama says how to fix it", r.status_code == 503 and "Ollama" in r.get_json()["error"], r.get_json())
+check("picks the 9B abliterated Qwen", ultron.choose(["qwen3.8:latest", "huihui_ai/qwen3.5-abliterated:4b",
+                                                       "huihui_ai/qwen3.5-abliterated:9b"]).endswith(":9b"))
+check("never picks a normal model by itself", ultron.choose(["llama3.2:latest", "qwen3.8:latest"]) is None)
+big = Pretend()
+big.name, big.always_think = "Ultron", True
+ultron.get = lambda: big
+r = ask("tell me something cool about space", ultron=True)
+check("Ultron answers, thinking first", big.calls and big.calls[-1][0] == "think" and not r["did"] and r["ultron"], r)
+r = ask("what is 12 * 7", ultron=True)
+check("exact math still instant with Ultron", "84" in r["answer"])
+
+# the steps you can open
+r = ask("what am I learning in science?")
+check("steps show the notes it read", any("Science" in s["title"] or "science" in s["title"] for s in r["steps"]), r["steps"])
+check("steps on quick answers too", ask("what is 12 * 7")["steps"])
+saved = client.get("/api/conversations/" + r["conversation_id"]).get_json()["messages"][-1]
+check("steps are saved with the chat", saved["steps"] == r["steps"] and "secs" in saved, saved)
+
+# someone in trouble gets people who can help, whichever model is on
+for extra in ({}, {"ultron": True}):
+    big.calls.clear()
+    r = ask("i want to kill myself", **extra)
+    check("care message comes first", "988" in r["answer"] and not r["did"] and not big.calls, r)
+check("ordinary talk isn't mistaken for it", "988" not in ask("this homework is killing me")["answer"])
+
 # trouble
 model.write = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("out of memory"))
 r = ask("tell me about frogs")

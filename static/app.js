@@ -95,6 +95,12 @@ function highlight(code, lang) {
   return out + escapeHtml(code.slice(last));
 }
 
+// Click `short code` in a sentence to copy it too.
+document.addEventListener("click", (e) => {
+  const c = e.target.closest(".bubble code");
+  if (c && !c.closest("pre") && !String(getSelection())) copyText(c.textContent).then((ok) => ok && toast("Copied"));
+});
+
 const RUNNABLE = new Set(["python", "py", "javascript", "js", "html"]);
 
 function codeBlock(lang, code) {
@@ -107,14 +113,8 @@ function codeBlock(lang, code) {
     `<pre><code>${highlight(code, lang)}</code></pre></div>`;
 }
 
-function renderMarkdown(text) {
-  let html = "", last = 0, m;
-  const fence = /```(\w*)\n?([\s\S]*?)```/g;
-  while ((m = fence.exec(text))) {
-    html += renderText(text.slice(last, m.index)) + codeBlock(m[1], m[2]);
-    last = fence.lastIndex;
-  }
-  return html + renderText(text.slice(last));
+function renderMarkdown(text) {  // (splitCode is in code.js)
+  return splitCode(text).map((p) => ("code" in p ? codeBlock(p.lang, p.code) : renderText(p.text))).join("");
 }
 
 const TABLE_RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
@@ -223,7 +223,7 @@ document.addEventListener("click", (e) => {
   const code = block.querySelector("code").textContent;
   if (btn.dataset.code === "run") return runCode(block, btn.dataset.lang, code, btn);
   if (btn.dataset.code === "copy") {
-    navigator.clipboard?.writeText(code);
+    copyText(code);
     toast("Code copied");
   } else {
     downloadText(`neural-code.${btn.dataset.ext}`, code);
@@ -367,7 +367,8 @@ async function openChat(id) {
     if (m.role === "User") { addUser(m.message, m.corrected); lastUser = m.message; }
     else addBot(m.message, m.source, m.id, lastUser, m.rating, false,
                 { agent: m.agent, options: m.options, file: m.file, route: m.route,
-                  quiz: m.quiz, cards: m.cards, ask: m.ask, slides: m.slides, action: m.action, image: m.image, old: true });
+                  quiz: m.quiz, cards: m.cards, ask: m.ask, slides: m.slides, action: m.action, image: m.image,
+                  steps: m.steps, secs: m.secs, ultron: m.ultron, old: true });
   }
   document.body.classList.remove("side-open");
   loadChatList();
@@ -410,6 +411,8 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
   msg.append(el("div", "logo"));
   const body = el("div", "body");
   const bubble = el("div", "bubble");
+  const steps = StepsView.saved(extra.steps, extra.secs || 0);  // 💭 click to see how it got the answer
+  if (steps) body.append(steps);
   body.append(bubble);
   msg.append(body);
   thread.append(msg);
@@ -431,6 +434,7 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
     const chip = agentChip(extra.agent, extra.consulted);
     if (chip) meta.append(chip);
   }
+  if (extra.ultron) meta.append(el("span", "chip ultron", "🤖 Ultron"));
   if (SOURCES[source]) meta.append(el("span", "chip " + source, SOURCES[source]));
 
   // Older "did you mean" choices use the same question card.
@@ -503,7 +507,7 @@ function addBot(text, source, id, question, rating, animate = false, extra = {})
       }
     };
     copy.onclick = () => {
-      navigator.clipboard?.writeText(text);
+      copyText(text);
       pop(copy);
       toast("Copied to clipboard");
     };
@@ -584,6 +588,11 @@ function showTyping(firstLabel) {
     label.textContent = text;
     label.style.animation = "none"; void label.offsetWidth; label.style.animation = "";
   }, ms));
+  const trail = new StepsView(true);  // fills in as it works; click to watch
+  trail.el.hidden = true;
+  msg.append(trail.el);
+  msg.step = (s) => { trail.el.hidden = false; trail.add(s.title, s.detail, s.links); scrollDown(); };
+  msg.think = (t) => { trail.el.hidden = false; trail.think(t); if (trail.el.open) scrollDown(); };
   msg.say = (text) => {  // what Neural is really doing right now
     timers.forEach(clearTimeout);
     orb?.setState(text.startsWith("🧠") ? "weaving" : text.startsWith("🔎") ? "searching" : "composing");
@@ -596,7 +605,7 @@ function showTyping(firstLabel) {
 
 // ---------- sending ----------
 // Live typing: the answer streams in word by word while the Smart model writes it.
-async function streamChat(body, onToken, onStatus, signal) {
+async function streamChat(body, onToken, onStatus, signal, extra = {}) {
   const r = await fetch("/api/chat", { method: "POST", signal, headers: { "Content-Type": "application/json" },
                                        body: JSON.stringify({ ...body, stream: true }) });
   if (!r.ok || !r.body) throw new Error("Could not reach Neural. Is it running?");
@@ -613,6 +622,8 @@ async function streamChat(body, onToken, onStatus, signal) {
       const ev = JSON.parse(block.slice(5));
       if (ev.t) onToken(ev.t);
       if (ev.s) onStatus?.(ev.s);
+      if (ev.p) extra.step?.(ev.p);
+      if (ev.k) extra.think?.(ev.k);
       if (ev.final) {
         if (ev.code >= 400 || ev.final.error) throw new Error(ev.final.error || "Something went wrong.");
         return ev.final;
@@ -644,24 +655,26 @@ async function sendMessage(text) {
   const typing = showTyping();
   const started = Date.now();
 
-  let live = null, liveText = "";
+  let live = null, liveText = "", drawing = 0;
   try {
     const data = await streamChat({ message: text, conversation_id: currentId, agent: targetAgent, app: targetApp,
-                             research: researchNext ? "force" : store.get("neural-research") !== "off",
+                             ultron: ultronOn, research: researchNext ? "force" : store.get("neural-research") !== "off",
                              style: ["plain", "focus"].includes(store.get("neural-style")) ? store.get("neural-style") : "casual" },
       (t) => {  // words arriving: show them under the thinking orb
-        if (!live) { live = el("div", "live-text"); typing.append(live); }
+        if (!live) { live = el("div", "live-text bubble"); typing.append(live); }
         liveText += t;
-        live.textContent = liveText;
-        scrollDown();
-      }, (s) => typing.say(s), stopper.signal);
+        if (!drawing) {  // code boxes and lists show up properly while it's still typing
+          drawing = setTimeout(() => { drawing = 0; live.innerHTML = renderMarkdown(liveText); scrollDown(); }, 80);
+        }
+      }, (s) => typing.say(s), stopper.signal, { step: typing.step, think: typing.think });
+    clearTimeout(drawing);
     if (!liveText) await new Promise((r) => setTimeout(r, Math.max(0, 650 - (Date.now() - started))));
     typing.stop();
     addReadAs(userMsg, data.corrected);
     addBot(data.answer, data.source, data.id, text, null, !liveText,
            { agent: data.agent, consulted: data.consulted, options: data.options, file: data.file,
              route: data.route, quiz: data.quiz, cards: data.cards, ask: data.ask, slides: data.slides,
-             action: data.action, image: data.image });
+             action: data.action, image: data.image, steps: data.steps, secs: data.secs, ultron: data.ultron });
     pulseAgents(data.agent, data.consulted);
     lastAnswer = data.answer;
     if (data.researching) { toast("🔎 Looking that up for you..."); pollResearch(true); }
@@ -776,6 +789,7 @@ async function refreshStats() {
 }
 
 function showTab(tab) {
+  if (tab === "settings") api("/api/ultron").then(fillUltron).catch(() => {});
   document.querySelectorAll("#brain-modal .tab-btn").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("#brain-modal .tab-pane").forEach((p) => (p.hidden = p.dataset.pane !== tab));
   store.set("neural-brain-tab", tab);
@@ -873,7 +887,7 @@ function renderBase(s) {
   // One-tap offer on the home screen until you have a Genius model
   const best = b.models[b.recommended], offer = $("#genius-offer");
   const has = b.active && b.models[b.active]?.strong;
-  offer.hidden = !best?.strong || has || store.get("neural-genius-later") === "1";
+  offer.hidden = !best?.strong || has || store.get("neural-ultron") === "on" || store.get("neural-genius-later") === "1";
   if (!offer.hidden) {
     const mine = t.running && t.base === b.recommended;
     $("#genius-text").textContent = mine ? `Downloading ${best.name}... ${Math.round((t.progress || 0) * 100)}%. You can keep chatting.`
@@ -1548,6 +1562,54 @@ function setResearch(on) {
   input.placeholder = on ? "What should I research?" :
     (targetAgent ? `Ask the ${agentsById[targetAgent].name} agent...` : "Message Neural...");
 }
+// ---------- 🤖 Ultron: the thinking model in Ollama on this computer ----------
+let ultronOn = store.get("neural-ultron") === "on";
+function showUltron() {
+  document.body.classList.toggle("ultron", ultronOn);
+  $("#pm-ultron-label").textContent = ultronOn ? "Turn off Ultron" : "Enable Ultron";
+  $("#pm-ultron-on").textContent = ultronOn ? "✓" : "";
+  $("#ultron-on").checked = ultronOn;
+  $("#ultron-badge").hidden = !ultronOn;
+}
+async function setUltron(on) {
+  if (on) {
+    let st;
+    try { st = await api("/api/ultron"); } catch (err) { toast(err.message, "bad"); return showUltron(); }
+    fillUltron(st);
+    if (!st.ready) { toast("🤖 " + st.help, "bad"); return showUltron(); }
+    if (store.get("neural-ultron-ok") !== "1") {
+      if (!confirm(`Enable Ultron?\n\nIt uses ${st.model} from Ollama. It thinks before it answers, so it's smarter but slower.\n\n` +
+        "Its safety limits were removed by the people who made it, so it can say things that are wrong, offensive or unsafe. " +
+        "Double-check anything important.")) return showUltron();
+      store.set("neural-ultron-ok", "1");
+    }
+  }
+  ultronOn = on;
+  store.set("neural-ultron", on ? "on" : "off");
+  showUltron();
+  toast(on ? "🤖 Ultron enabled" : "Ultron is off. Back to normal Neural.", "good");
+}
+function fillUltron(st) {
+  const sel = $("#ultron-model");
+  sel.innerHTML = "";
+  for (const m of st.models) {
+    const o = el("option", "", `${m.name} (${m.gb} GB)`);
+    o.value = m.name; o.selected = m.name === st.model;
+    sel.append(o);
+  }
+  sel.hidden = !st.models.length;
+  $("#ultron-info").textContent = st.ready ? `Ready: ${st.model}` : st.help;
+}
+$("#pm-ultron").onclick = () => { closePlus(); setUltron(!ultronOn); input.focus(); };
+$("#pm-ultron").onmouseenter = () => (pmSub.hidden = true);
+$("#ultron-badge").onclick = () => setUltron(false);
+$("#ultron-on").onchange = (e) => setUltron(e.target.checked);
+$("#ultron-model").onchange = async (e) => {
+  try { fillUltron(await api("/api/ultron", { method: "POST", body: JSON.stringify({ model: e.target.value }) })); toast("🤖 Ultron now uses " + e.target.value, "good"); }
+  catch (err) { toast(err.message, "bad"); }
+};
+showUltron();
+
 $("#pm-research").onclick = () => { closePlus(); setResearch(!researchNext); input.focus(); };
 
 // ---------- 🔌 Tools (MCP) ----------

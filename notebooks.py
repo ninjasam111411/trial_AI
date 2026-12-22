@@ -387,17 +387,19 @@ class Store:
         for r in rows:
             d = dict(r)
             d["cites"] = json.loads(d.get("cites") or "[]")
+            d["steps"] = json.loads(d.get("steps") or "[]")
             out.append(d)
         return out
 
-    def add_message(self, nid, role, content, cites=None, mode=None):
+    def add_message(self, nid, role, content, cites=None, mode=None, steps=None, secs=0):
         with self.db() as db:
-            try:
-                db.execute("ALTER TABLE messages ADD COLUMN mode TEXT")  # (older notebooks didn't have it)
-            except sqlite3.OperationalError:
-                pass
-            cur = db.execute("INSERT INTO messages (nb, role, content, cites, created, mode) VALUES (?,?,?,?,?,?)",
-                             (nid, role, content, json.dumps(cites or []), now(), mode))
+            for col in ("mode TEXT", "steps TEXT", "secs REAL"):
+                try:
+                    db.execute(f"ALTER TABLE messages ADD COLUMN {col}")  # (older notebooks didn't have it)
+                except sqlite3.OperationalError:
+                    pass
+            cur = db.execute("INSERT INTO messages (nb, role, content, cites, created, mode, steps, secs) VALUES (?,?,?,?,?,?,?,?)",
+                             (nid, role, content, json.dumps(cites or []), now(), mode, json.dumps(steps or []), secs))
             return cur.lastrowid
 
     def clear_messages(self, nid):
@@ -479,17 +481,26 @@ def local_strong():
     return bool(fn()) if callable(fn) else False
 
 
-def _local_stream(messages, temperature, epoch0=None):
-    """Words from Neural's own model as it writes them."""
+def _local_stream(messages, temperature, epoch0=None, big=None, on_think=None):
+    """Words from Neural's own model (or Ultron) as it writes them."""
     import queue
     gen, q, gone = local_llm(), queue.Queue(), threading.Event()
-    if gen is None:
+    if gen is None and big is None:
         raise ModelError(OLLAMA_HELP)
 
     def work():
+        import base_model
+        base_model.STREAM.think = lambda t: q.put(("k", t))
         try:
-            gen(messages, temperature=temperature, max_tokens=2000, cb=lambda t: q.put(("t", t)),
-                stopped=gone.is_set)
+            if big:
+                text, _, _ = big.write(messages, think=True, temperature=temperature, max_tokens=5000,
+                                       cb=lambda t: q.put(("t", t)), stopped=gone.is_set)
+                if not text and not gone.is_set():  # it spent all its room thinking
+                    big.write(messages, temperature=temperature, max_tokens=2000, cb=lambda t: q.put(("t", t)),
+                              stopped=gone.is_set)
+            else:
+                gen(messages, temperature=temperature, max_tokens=2000, cb=lambda t: q.put(("t", t)),
+                    stopped=gone.is_set)
             q.put(("end", None))
         except Exception as e:  # noqa: BLE001
             q.put(("error", str(e)))
@@ -499,6 +510,11 @@ def _local_stream(messages, temperature, epoch0=None):
             kind, val = q.get()
             if kind == "error":
                 raise ModelError(f"The Smart model hit a problem: {val}")
+            if kind == "k":
+                if on_think:
+                    on_think(val)
+                yield ""  # (lets the page show the thinking right away)
+                continue
             if kind == "end" or (epoch0 is not None and safety.cancelled(epoch0)):
                 return
             yield val
@@ -535,9 +551,12 @@ class ModelError(Exception):
     pass
 
 
-def stream(messages, model=None, temperature=0.3, epoch0=None):
+def stream(messages, model=None, temperature=0.3, epoch0=None, big=None, on_think=None):
+    if big:
+        yield from _local_stream(messages, temperature, epoch0, big, on_think)
+        return
     if use_local() and local_strong():
-        yield from _local_stream(messages, temperature, epoch0)
+        yield from _local_stream(messages, temperature, epoch0, on_think=on_think)
         return
     if use_local():
         text = _local_answer(messages, temperature)
@@ -561,6 +580,10 @@ def stream(messages, model=None, temperature=0.3, epoch0=None):
                 data = json.loads(line)
                 if data.get("error"):
                     raise ModelError(data["error"])
+                thought = data.get("message", {}).get("thinking")
+                if thought and on_think:
+                    on_think(thought)
+                    yield ""
                 out = filt.feed(data.get("message", {}).get("content", ""))
                 if out:
                     yield out
@@ -1520,9 +1543,18 @@ def api_chat(nid):
     question = str(d.get("message") or "").strip()
     if not question:
         return jsonify(error="Type a question."), 400
-    mode = d.get("mode") if d.get("mode") in ("facts", "opinion", "talk") else detect_mode(question)
+    import smart
+    import ultron
+    care = smart.needs_care(question)
+    big = None
+    if d.get("ultron") and not care:
+        try:
+            big = ultron.get()
+        except ultron.UltronError as e:
+            return jsonify(error=f"{e} (Or turn Ultron off.)"), 503
+    mode = "talk" if care else d.get("mode") if d.get("mode") in ("facts", "opinion", "talk") else detect_mode(question)
     passages = [] if mode == "talk" else retrieve(nid, question)
-    epoch0 = safety.epoch()
+    epoch0, started = safety.epoch(), time.time()
 
     def generate():
         if mode == "facts" and not passages:
@@ -1534,12 +1566,27 @@ def api_chat(nid):
         msgs = build_chat(nid, question, passages, mode)
         STORE.add_message(nid, "user", question)
         yield sse({"cites": cites, "mode": mode})
-        reply = ""
+        reply, thoughts, sent = "", [], 0
+        steps = [{"title": {"facts": "📚 Answering with facts from your sources", "opinion": "💭 Giving an opinion",
+                            "talk": "💬 Just talking (no sources needed)"}[mode], "detail": ""}]
+        if passages:
+            names = list(dict.fromkeys(c["title"] for c in passages))
+            steps.append({"title": f"🔎 Found {len(passages)} matching parts in {len(names)} source{'s' if len(names) != 1 else ''}",
+                          "detail": "\n\n".join(f"[{c['n']}] {c['title']}: {c['text'][:300]}" for c in cites)})
+        if care:
+            reply, steps = smart.CRISIS, []
+            yield sse({"t": reply})
+        for step in steps:
+            yield sse({"p": step})
         try:
             with safety.work("notebook chat"):
-                for chunk in stream(msgs, epoch0=epoch0):
-                    reply += chunk
-                    yield sse({"t": chunk})
+                for chunk in () if care else stream(msgs, epoch0=epoch0, big=big, on_think=thoughts.append):
+                    if len(thoughts) > sent:
+                        yield sse({"k": "".join(thoughts[sent:])})
+                        sent = len(thoughts)
+                    if chunk:
+                        reply += chunk
+                        yield sse({"t": chunk})
         except ModelError as e:
             yield sse({"error": str(e)})
         used = sorted({int(n) for n in re.findall(r"\[(\d+)\]", reply) if 0 < int(n) <= len(cites)})
@@ -1547,9 +1594,14 @@ def api_chat(nid):
         if mode == "talk":  # talking uses no sources, so no citation numbers either
             kept = []
             reply = re.sub(r"\s*\[\d+\]", "", reply)
+        if thoughts:
+            steps.append({"title": "🧠 Thought it through", "detail": "".join(thoughts).strip()[:12000], "thinking": True})
+        if steps:
+            steps.append({"title": f"✍️ Wrote the answer{' with Ultron' if big else ''}", "detail": ""})
         if reply.strip():
-            mid = STORE.add_message(nid, "assistant", reply.strip(), kept, mode)
-            yield sse({"done": True, "id": mid, "used": used})
+            secs = round(time.time() - started, 1)
+            mid = STORE.add_message(nid, "assistant", reply.strip(), kept, mode, steps, secs)
+            yield sse({"done": True, "id": mid, "used": used, "steps": steps, "secs": secs})
         else:
             yield sse({"done": True, "used": []})
         STORE.touch(nid)
