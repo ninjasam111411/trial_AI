@@ -55,7 +55,7 @@ MANIFEST_FILE = SAVE_DIR / "update_manifest.json"
 BACKUP_DIR = SAVE_DIR / "backups"
 NEVER_TOUCH = ("saved/", "data/pretrain/", "data/chats/", ".venv/", ".git/", "__pycache__/")
 GENERATED = {"data/training.txt"}  # rebuilt locally by build_dataset.py
-LAUNCHER_FILES = ("start.bat", "start.sh", "start.command")  # written last (they may be running)
+LAUNCHER_FILES = ("start.bat", "start.sh", "start.command", "neural.bat", "neural.command")  # written last (they may be running)
 
 BOOT_ID = uuid.uuid4().hex  # changes on every start, so the page can see a restart
 _lock = threading.Lock()
