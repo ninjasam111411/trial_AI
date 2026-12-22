@@ -2752,3 +2752,15 @@ $("#phone-toggle").onclick = async () => {
 };
 document.querySelector('#brain-modal .tab-btn[data-tab="settings"]')?.addEventListener("click", renderPhone);
 $("#open-settings").addEventListener("click", renderPhone);
+
+// ---------- Quit: Neural keeps running when you close its window, so there's a button to stop it ----------
+if (!["127.0.0.1", "localhost"].includes(location.hostname)) $("#quit-neural").hidden = true;
+$("#quit-neural").onclick = async () => {
+  if (!confirm("Quit Neural? Your chats are saved.")) return;
+  try {
+    const r = await fetch("/api/quit", { method: "POST", headers: { "X-Neural": "1" } });
+    if (!r.ok) throw new Error((await r.json()).error);
+  } catch (err) { return alert(err.message); }
+  document.body.innerHTML = '<div class="bye"><h1>Neural is closed</h1><p>You can close this window. To start it again, double-click the Neural icon on your desktop, or start.bat.</p></div>';
+  setTimeout(() => window.close(), 1500);
+};

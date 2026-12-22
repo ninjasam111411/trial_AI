@@ -17,10 +17,13 @@ import subprocess
 import sys
 import threading
 import time
-import webbrowser
 
 import json
 import uuid
+
+if __name__ == "__main__" and os.name == "nt" and not sys.flags.utf8_mode:
+    # Started without the UTF-8 setting (an older launcher does this right after an update): start again with it.
+    sys.exit(subprocess.call([sys.executable, *sys.argv], env=dict(os.environ, PYTHONUTF8="1")))
 
 from flask import Flask, Response, g, jsonify, render_template, request, send_file
 
@@ -44,6 +47,7 @@ import smart
 import terminal
 import ultron
 import updater
+import window
 try:  # Notebooks (NotebookLM-style research, runs on Ollama); Neural still works if it can't load
     import notebooks
 except Exception as _nb_error:  # noqa: BLE001
@@ -1523,6 +1527,21 @@ def stop_training():
             proc.kill()
 
 
+@app.post("/api/quit")
+def quit_neural():
+    """The Quit button. Needed when Neural runs without a black window you could close."""
+    if (no := my_computer_only()):
+        return no
+    stop_training()
+    terminal.close_all()
+
+    def bye():
+        time.sleep(0.4)
+        os._exit(0)
+    threading.Thread(target=bye, daemon=True).start()
+    return jsonify({"ok": True})
+
+
 def restart():
     """Restart Neural so the update takes effect."""
     stop_training()
@@ -1723,6 +1742,8 @@ if __name__ == "__main__":
         print(f"  📱 Phones on your Wi-Fi can open http://{lan_ip()}:{os.environ.get('PORT', 5000)} (PIN in Settings)")
     port = int(os.environ.get("PORT", 5000))
     if not os.environ.get("HOST") and not os.environ.get("NO_BROWSER") and not os.environ.get("NEURAL_RESTARTED"):
-        threading.Timer(1.2, lambda: webbrowser.open(f"http://127.0.0.1:{port}")).start()
+        threading.Timer(1.2, lambda: window.open_window(f"http://127.0.0.1:{port}")).start()
+    if not os.environ.get("HOST"):
+        threading.Thread(target=window.make_shortcut, daemon=True).start()
     print(f"\n  Neural is running at http://127.0.0.1:{port}\n")
     app.run(host=host, port=port, debug=False, threaded=True)

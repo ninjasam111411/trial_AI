@@ -842,3 +842,5 @@ body.ultron .input-wrap { border-color: rgba(248, 113, 113, .6); }
 
 /* The warm gradient: the send button and main buttons */
 #send, .primary { background: var(--grad); color: var(--on-accent); }
+[hidden].side-btn { display: none; }
+.bye { margin: auto; max-width: 420px; padding: 24px; text-align: center; }

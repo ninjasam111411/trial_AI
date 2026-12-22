@@ -32,6 +32,10 @@ const COLOR = { pc: "#FFB648", box: "#4CC38A" };
 function drawTabs() {
   const bar = $("tabs");
   bar.innerHTML = "";
+  const chat = make("div", "bTab grad"), back = make("a", "open", "Chat");
+  back.href = "/";
+  chat.append(back);
+  bar.append(chat);
   const n = {};
   for (const t of open) {
     n[t.kind] = (n[t.kind] || 0) + 1;
