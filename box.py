@@ -62,13 +62,20 @@ def engine():
     return None
 
 
+def _env():
+    """Docker's own helper programs (like docker-credential-desktop) sit next to it. Windows only tells programs
+    started after the install where that is, so add the folder ourselves."""
+    here = os.path.dirname(engine() or "")
+    return {**os.environ, "PATH": here + os.pathsep + os.environ.get("PATH", "")} if here else dict(os.environ)
+
+
 def _docker(*args, timeout=30, **kw):
     exe = engine()
     if not exe:
         raise BoxError("Docker isn't installed.")
     try:
         return subprocess.run([exe, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout, **QUIET, **kw)
+                              timeout=timeout, env=_env(), **QUIET, **kw)
     except subprocess.TimeoutExpired:
         raise BoxError("Docker didn't answer. Restart Docker Desktop, then try again.") from None
     except OSError as e:
@@ -108,7 +115,7 @@ def setup():
         try:
             p = subprocess.Popen([engine(), "build", "--progress", "plain", "-t", IMAGE, "-"], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                 errors="replace", **QUIET)
+                                 errors="replace", env=_env(), **QUIET)
             p.stdin.write(DOCKERFILE)
             p.stdin.close()
             for line in p.stdout:
@@ -164,7 +171,7 @@ def run(command, seconds=60, stdin=None, argv=None):
     seconds = max(1, min(int(seconds or 60), 300))
     start()
     cmd = [engine(), "exec", "-i", NAME, "timeout", "-k", "2", str(seconds), *(argv or ["bash", "-c", command])]
-    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **QUIET)
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=_env(), **QUIET)
     head, tail, size = bytearray(), bytearray(), [0]
 
     def feed():

@@ -179,6 +179,12 @@ async function loadModels() {
   if (!d.models.length) { const o = make("option", "", d.error || "No Ollama model that can use tools"); o.value = ""; sel.append(o); }
   if (d.models.some((m) => m.name === d.picked)) sel.value = d.picked;
 }
+// Opened Ollama or Docker Desktop just now? Look again when you come back to this window.
+window.addEventListener("focus", () => {
+  if (busy) return;
+  if (!$("model").value) loadModels();
+  if (["no_docker", "docker_off"].includes(state)) checkBox();
+});
 
 // ---------- Neural at work ----------
 let busy = false;
